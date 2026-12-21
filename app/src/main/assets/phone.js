@@ -224,8 +224,10 @@
     '<div id="np-foot"><button id="np-lyr">' + I.lyr + 'Lyrics</button><button id="np-eq">' + I.eq + 'Equalizer</button></div>');
   document.body.appendChild(np);
 
-  function openNp() { np.classList.add('open'); setTimeout(function () { try { fitArt(); } catch (e) {} }, 50); }
-  function closeNp() { np.classList.remove('open'); np.style.transform = ''; }
+  // While Now playing covers the screen, the page under it is hidden so the phone stops drawing it.
+  var npT = 0;
+  function openNp() { np.classList.add('open'); document.body.classList.add('np-open'); clearTimeout(npT); npT = setTimeout(function () { if (np.classList.contains('open')) document.body.classList.add('np-full'); }, 420); setTimeout(function () { try { fitArt(); } catch (e) {} }, 50); }
+  function closeNp() { document.body.classList.remove('np-full'); np.classList.remove('open'); np.style.transform = ''; clearTimeout(npT); npT = setTimeout(function () { if (!np.classList.contains('open')) document.body.classList.remove('np-open'); }, 420); }
   window.__sovrnNp = { open: openNp, close: closeNp, isOpen: function () { return np.classList.contains('open'); } };
   mp.onclick = function (e) { if (!e.target.closest('button')) openNp(); };
   g('np-close').onclick = closeNp;
@@ -240,9 +242,9 @@
   g('np-q').onclick = function () { closeNp(); clickId('art'); };
   // swipe the sheet down to close it
   var sy = null, dy = 0;
-  np.addEventListener('touchstart', function (e) { if (e.target.closest('#np-seek,#np-ctl,#np-foot')) return; sy = e.touches[0].clientY; dy = 0; np.classList.add('drag'); }, { passive: true });
+  np.addEventListener('touchstart', function (e) { if (e.target.closest('#np-seek,#np-ctl,#np-foot')) return; sy = e.touches[0].clientY; dy = 0; np.classList.add('drag'); document.body.classList.remove('np-full'); }, { passive: true });
   np.addEventListener('touchmove', function (e) { if (sy === null) return; dy = Math.max(0, e.touches[0].clientY - sy); np.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
-  np.addEventListener('touchend', function () { if (sy === null) return; sy = null; np.classList.remove('drag'); if (dy > 120) closeNp(); else np.style.transform = ''; });
+  np.addEventListener('touchend', function () { if (sy === null) return; sy = null; np.classList.remove('drag'); if (dy > 120) closeNp(); else { np.style.transform = ''; npT = setTimeout(function () { if (np.classList.contains('open')) document.body.classList.add('np-full'); }, 420); } });
   // swipe the mini player up to open
   var my = null;
   mp.addEventListener('touchstart', function (e) { my = e.touches[0].clientY; }, { passive: true });
@@ -259,6 +261,21 @@
   // a wave of the new song's colour spreads out from the mini player
   var wv = el('i', { id: 'lkwave' }); bg.appendChild(wv); bg.insertBefore(el('i', { id: 'lkpulse' }), sparks);
   function wave() { if (!look.flash) return; var r = mp.getBoundingClientRect(); wv.style.left = (r.left + 34) + 'px'; wv.style.top = (r.top + r.height / 2) + 'px'; setTimeout(function () { replay(wv, 'go'); }, 350); }
+  // Now playing background: the cover shrunk to 24px and stretched, which looks like a heavy blur
+  // but costs nothing to draw (a live 70px CSS blur on a moving full-screen layer made it judder).
+  function softBg(u) {
+    var b2 = g('np-bg'); if (!u) { b2.style.backgroundImage = ''; return; }
+    loadImg(u).then(function (img) {
+      if (u !== lastArt) return;
+      var c = document.createElement('canvas'); c.width = c.height = 24; var x2 = c.getContext('2d');
+      try { x2.filter = 'saturate(1.5) brightness(.8)'; } catch (e) {}
+      x2.drawImage(img, 0, 0, 24, 24);
+      // blow it up once with a blur so the stretched picture has no blocky edges
+      var c2 = document.createElement('canvas'); c2.width = c2.height = 120; var x3 = c2.getContext('2d');
+      try { x3.filter = 'blur(7px)'; } catch (e) {}
+      x3.drawImage(c, -12, -12, 144, 144); b2.style.backgroundImage = 'url(' + c2.toDataURL('image/jpeg', .9) + ')';
+    }).catch(function () { b2.style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")'; });
+  }
   // restarts a CSS animation that is tied to a class
   function replay(e, c) { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); clearTimeout(e['_t' + c]); e['_t' + c] = setTimeout(function () { e.classList.remove(c); }, 900); }
   // little hearts flying out of a button
@@ -281,9 +298,10 @@
     [g('mp-pp'), g('np-pp')].forEach(function (b) { var want = playing ? 'pause' : 'play'; if (b.dataset.s !== want) { b.dataset.s = want; b.innerHTML = I[want]; } });
     np.classList.toggle('paused', !playing); mp.classList.toggle('playing', !!playing);
     if (x.url !== lastUrl) { if (lastUrl) { replay(mp, 'chg'); replay(np, 'chg'); wave(); } lastUrl = x.url; }
-    g('mp-t').textContent = g('np-t').textContent = x.title || '';
-    g('mp-a').textContent = g('np-a').textContent = x.artist || '';
-    if (x.thumb !== lastArt) { lastArt = x.thumb || ''; var u = lastArt ? 'url("' + lastArt.replace(/"/g, '%22') + '")' : ''; var yt = /i\.ytimg\.com\/vi\/[^/]+\/(hq|mq|sd)?default/.test(lastArt); [g('mp-art'), np.querySelector('#np-art div')].forEach(function (e) { e.style.backgroundImage = u; e.classList.toggle('yt', yt); }); g('np-bg').style.backgroundImage = u; }
+    var tt = x.title || '', ta = x.artist || '';
+    if (g('mp-t').textContent !== tt) g('mp-t').textContent = g('np-t').textContent = tt;
+    if (g('mp-a').textContent !== ta) g('mp-a').textContent = g('np-a').textContent = ta;
+    if (x.thumb !== lastArt) { lastArt = x.thumb || ''; var u = lastArt ? 'url("' + lastArt.replace(/"/g, '%22') + '")' : ''; var yt = /i\.ytimg\.com\/vi\/[^/]+\/(hq|mq|sd)?default/.test(lastArt); [g('mp-art'), np.querySelector('#np-art div')].forEach(function (e) { e.style.backgroundImage = u; e.classList.toggle('yt', yt); }); softBg(lastArt); }
     var on = function (id) { var e = g(id); return !!(e && e.classList.contains('on')); };
     var sd = window.__sovrnSaved ? window.__sovrnSaved(x) : on('fav'); g('mp-fav').classList.toggle('on', sd); g('np-fav').classList.toggle('on', sd);
     if (sd && savedUrl === x.url && !wasSaved) [g('mp-fav'), g('np-fav')].forEach(burst);
@@ -439,7 +457,6 @@
   window.__sovrnBeat = beat;
   (function () {
     var an = null, fd = null, silent = 0, avg = 0, lastKick = 0, last = 0, simT = 0;
-    var hosts = []; function hostEls() { hosts = ['coverbg', 'mp', 'np', 'lkhero', 'mnav'].map(g).filter(Boolean); }
     function tap() {
       if (an || !window._vctx || !window._eqF || !window._eqF.length) return;
       try { an = window._vctx.createAnalyser(); an.fftSize = 256; an.smoothingTimeConstant = .55; window._eqF[window._eqF.length - 1].connect(an); fd = new Uint8Array(an.frequencyBinCount); } catch (e) { an = null; }
@@ -499,14 +516,33 @@
       if (playing && st && beat.bass > .3 && beat.bass > avg * 1.3 && t - lastKick > 260) { lastKick = t; onKick(); }
     }
     function onKick() {
-      if (look.flash) { rings.push({ r: 20, a: .55 }); var h2 = g('lkhero'); if (h2) replay(h2, 'kick'); }
+      if (np.classList.contains('open')) return;
+      if (look.flash) { rings.push({ r: 20, a: .55 }); var h2 = g('lkhero'); if (h2 && homeOn) replay(h2, 'kick'); }
       if (look.sparks) for (var i = 0; i < 4; i++) P.push(mk(H + 10, true));
     }
-    var lastVars = '';
+    // The beat only moves transform and opacity of a few small layers: those are redrawn by the GPU
+    // without restyling the page, which is what made Now playing judder.
+    var done = {};
+    function put(e, prop, val) { if (!e) return; var k = (e.id || e.className) + prop; if (done[k] === val) return; done[k] = val; e.style[prop] = val; }
+    var mpGlow = el('i', { id: 'mp-glow' }); mp.insertBefore(mpGlow, mp.firstChild);
+    var npGlow = el('i', { id: 'np-glow' }); np.insertBefore(npGlow, np.firstChild.nextSibling);
     function vars() {
-      var v = [beat.bass, beat.mid, beat.high, beat.lvl].map(function (x) { return Math.min(1, x).toFixed(2); }), k = v.join();
-      if (k === lastVars) return; lastVars = k; if (!hosts.length || !hosts[0].isConnected) hostEls();
-      hosts.forEach(function (e) { e.style.setProperty('--bass', v[0]); e.style.setProperty('--mid', v[1]); e.style.setProperty('--high', v[2]); e.style.setProperty('--lvl', v[3]); });
+      var b = Math.min(1, beat.bass), r2 = function (x) { return Math.round(x * 100) / 100; };
+      if (np.classList.contains('open')) {
+        put(npGlow, 'opacity', String(r2(b * .8)));
+        put(g('np-art'), 'transform', 'scale(' + r2(1 + b * .035) + ')');
+        return;
+      }
+      put(g('lkpulse'), 'opacity', String(r2(b * .9)));
+      layers.forEach(function (l) { put(l, 'transform', 'scale(' + r2(1 + b * .07) + ')'); });
+      put(mpGlow, 'opacity', String(r2(.25 + b * .75)));
+      put(g('mp-art'), 'transform', 'scale(' + r2(1 + b * .06) + ')');
+      var hero = g('lkhero');
+      if (hero && homeOn) {
+        put(hero.querySelector('.lh-halo'), 'transform', 'scale(' + r2(.9 + b * .4) + ')');
+        put(hero.querySelector('.lh-halo'), 'opacity', String(r2(.55 + b * .45)));
+        put(hero.querySelector('.lh-mark'), 'transform', 'scale(' + r2(1 + b * .14) + ')');
+      }
     }
     function drawSparks() {
       cx.clearRect(0, 0, W, H); if (!look.sparks || look.bg === 'black' && !beat.lvl) return;
@@ -524,37 +560,62 @@
       rings.forEach(function (r) { cx.strokeStyle = 'rgba(' + col + ',' + r.a + ')'; cx.lineWidth = 2; cx.beginPath(); cx.arc(W / 2, H + 40, r.r * 2, 0, 6.3); cx.stroke(); });
     }
     function drawMini() {
-      var w = mv.clientWidth, h = mv.clientHeight; if (!w) return;
+      var w = mvW, h = mvH; if (!w) return;
       if (mv.width !== w * dpr) { mv.width = w * dpr; mv.height = h * dpr; }
       mvx.setTransform(dpr, 0, 0, dpr, 0, 0); mvx.clearRect(0, 0, w, h); if (!look.spec) return;
       var n = 32, bw = w / n; mvx.fillStyle = 'rgba(' + col + ',.22)';
       for (var i = 0; i < n; i++) { var v = beat.bands[i] * (look.strength / 100), bh = Math.max(1, v * h * .9); mvx.fillRect(i * bw + 1, h - bh, bw - 2, bh); }
       bars.forEach(function (b, i) { b.style.transform = 'scaleY(' + Math.max(.15, Math.min(1, beat.bands[[1, 8, 18][i]] * 1.6)) + ')'; });
     }
+    var artW = 0, homeOn = false, mvW = 0, mvH = 0;
+    function measure() { artW = 0; mvW = mv.clientWidth; mvH = mv.clientHeight; var hp = g('homepg'); homeOn = !!(hp && hp.offsetParent !== null); }
+    addEventListener('resize', function () { setTimeout(measure, 100); }); setInterval(measure, 1000);
+    new MutationObserver(function () { setTimeout(measure, 450); }).observe(np, { attributes: true, attributeFilter: ['class'] });
+    var ANG = []; for (var q = 0; q < 72; q++) { var aa = q / 72 * Math.PI * 2 - Math.PI / 2; ANG.push([Math.cos(aa), Math.sin(aa)]); }
     function drawRing() {
-      var art = np.querySelector('#np-art > div'); if (!art) return; var A = art.clientWidth; if (!A) return;
+      // sizes are read only when they can change (reading them every frame forced a full layout each frame)
+      if (!artW) { var art = np.querySelector('#np-art > div'); artW = art ? art.clientWidth : 0; } var A = artW; if (!A) return;
       var S = Math.round(A * 1.6); if (nv.width !== S * dpr) { nv.width = nv.height = S * dpr; nv.style.width = nv.style.height = S + 'px'; }
       nvx.setTransform(dpr, 0, 0, dpr, 0, 0); nvx.clearRect(0, 0, S, S); if (!look.ring) return;
       var c = S / 2, r0 = A / 2 * (look.art === 'vinyl' ? 1.04 : .92), n = 72;
-      nvx.lineCap = 'round'; nvx.lineWidth = Math.max(2, A / 110); nvx.globalCompositeOperation = 'lighter';
+      // all bars in one path and one stroke: far cheaper than a stroke per bar
+      nvx.lineCap = 'round'; nvx.lineWidth = Math.max(2, A / 110); nvx.strokeStyle = 'rgba(' + col + ',.85)'; nvx.beginPath();
       for (var i = 0; i < n; i++) {
-        var j = i < n / 2 ? i : n - 1 - i, v = beat.bands[Math.floor(j / (n / 2) * 28)] * (look.strength / 100), len = 4 + v * A * .2, a = i / n * Math.PI * 2 - Math.PI / 2;
-        nvx.strokeStyle = 'rgba(' + col + ',' + (.35 + v * .65) + ')';
-        nvx.beginPath(); nvx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0); nvx.lineTo(c + Math.cos(a) * (r0 + len), c + Math.sin(a) * (r0 + len)); nvx.stroke();
+        var j = i < n / 2 ? i : n - 1 - i, v = beat.bands[Math.floor(j / (n / 2) * 28)] * (look.strength / 100), len = 4 + v * A * .2, a = ANG[i];
+        nvx.moveTo(c + a[0] * r0, c + a[1] * r0); nvx.lineTo(c + a[0] * (r0 + len), c + a[1] * (r0 + len));
       }
+      nvx.stroke();
     }
     function frame(t) {
       requestAnimationFrame(frame);
       if (document.hidden || t - last < 28) return; last = t;
       var a2 = g('au'), playing = !!(a2 && !a2.paused && now());
       if (document.body.classList.contains('noanim')) { cx.clearRect(0, 0, W, H); return; }
-      analyse(t, playing); vars(); drawSparks(); drawMini();
-      if (np.classList.contains('open')) drawRing();
+      analyse(t, playing); vars();
+      if (np.classList.contains('open')) drawRing(); else { drawSparks(); drawMini(); }
     }
     size(); tint(); addEventListener('resize', size);
     setInterval(tint, 1500);
     window.__sovrnSparks = function () { spriteKey = ''; tint(); };
-    requestAnimationFrame(frame);
+    frame.__mine = true; requestAnimationFrame(frame);
+  })();
+
+  // ---- The desktop page's own animation loops on a phone ----
+  // The dotted wave under the logo draws about 13,800 dots per frame. Cap the desktop loops at 30 fps,
+  // and hold them while Now playing covers the screen (they only draw visuals; playback does not use them).
+  (function () {
+    var raf = window.requestAnimationFrame.bind(window), held = [];
+    // they only draw things that are hidden behind Now playing; hold them and carry on when it closes
+    new MutationObserver(function () {
+      if (document.body.classList.contains('np-full') || !held.length) return;
+      var h = held; held = []; h.forEach(function (cb) { raf(cb); });
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    window.requestAnimationFrame = function (cb) {
+      if (typeof cb !== 'function' || cb.__mine) return raf(cb);
+      if (document.body && document.body.classList.contains('np-full') && cb.name !== 'sync') { held.push(cb); return 0; }
+      if (cb.name === 'draw') return raf(function w(t) { if (t - (cb.__lt || 0) < 31) return raf(w); cb.__lt = t; cb(t); });
+      return raf(cb);
+    };
   })();
 
   // ---- Settings > Customize ----

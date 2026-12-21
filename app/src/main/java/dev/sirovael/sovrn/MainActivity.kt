@@ -12,7 +12,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.provider.MediaStore
 import android.view.View
+import android.webkit.ValueCallback
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -31,6 +33,8 @@ class MainActivity : Activity() {
     private var screen = "full"
     private var barColor = Color.parseColor("#0d0d12")
     private var insetCss = ""
+    private var pickCb: ValueCallback<Array<Uri>>? = null
+    private val PICK = 7
 
     /**
      * Fullscreen: the page is drawn behind the status bar, the navigation bar and the camera cutout,
@@ -195,7 +199,20 @@ class MainActivity : Activity() {
         s.loadWithOverviewMode = true
         s.textZoom = 100
         web.addJavascriptInterface(Bridge(), "Native")
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            /** <input type="file"> (playlist photo): opens the phone's photo picker and hands the photo to the page. */
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                pickCb?.onReceiveValue(null)
+                pickCb = cb
+                val images = p.acceptTypes.any { it.startsWith("image") }
+                val i = if (images && Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
+                        else if (images) Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                        else p.createIntent()
+                return try { startActivityForResult(i, PICK); true } catch (_: Exception) {
+                    try { startActivityForResult(p.createIntent(), PICK); true } catch (_: Exception) { pickCb = null; cb.onReceiveValue(null); true }
+                }
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, url: String) {
                 if (insetCss.isNotEmpty()) v.evaluateJavascript(insetCss, null)
@@ -217,6 +234,17 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyScreen()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        if (req == PICK) {
+            val uri = if (res == RESULT_OK) data?.data else null
+            pickCb?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+            pickCb = null
+            return
+        }
+        super.onActivityResult(req, res, data)
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
