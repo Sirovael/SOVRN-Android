@@ -738,8 +738,26 @@
       '<div class="lh-logo"><i class="lh-halo"></i><i class="lh-ring"></i><i class="lh-ring two"></i><i class="lh-orbit"><b></b><b></b><b></b></i><i class="lh-shock"></i><span class="lh-mark"></span></div>' +
       '<div class="lh-word" aria-label="SOVRN"></div><div class="lh-sub"></div>');
     hero.querySelector('.lh-sub').textContent = hello();
-    h1.parentNode.insertBefore(hero, h1);
+    // the logo and the dotted wave sit together and fade out as Home scrolls (the desktop pushes the wave
+    // down while scrolling, which on a phone slid it into the headings)
+    var top2 = el('div', { id: 'lktop' }); h1.parentNode.insertBefore(top2, h1); top2.appendChild(hero);
+    var hv = g('hv'); if (hv) top2.appendChild(hv);
+    var tick = 0;
+    hp.addEventListener('scroll', function () {
+      if (tick) return; tick = requestAnimationFrame(function () {
+        tick = 0; var sc = hp.scrollTop;
+        top2.style.opacity = Math.max(0, 1 - sc / 300).toFixed(3);
+        top2.style.transform = 'translateY(' + (sc * .12).toFixed(1) + 'px) scale(' + Math.max(.9, 1 - sc / 2500).toFixed(4) + ')';
+      });
+    }, { passive: true });
     hero.onclick = function () { replay(hero, 'spin'); for (var i = 0; i < 3; i++) setTimeout(function () { replay(hero, 'kick'); }, i * 180); };
   }
-  setInterval(function () { addHero(); var s = document.querySelector('#lkhero .lh-sub'); if (s) s.textContent = hello(); }, 1000); addHero();
+  // the desktop's "update is out" notice: restyled as a card above the mini player, out of the way
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) { m.addedNodes.forEach(function (n) {
+      if (n.nodeType !== 1 || n.parentNode !== document.body || !/ is out\. Click to update\./.test(n.textContent || '')) return;
+      n.classList.add('lkupd'); n.textContent = n.textContent.replace('Click to update.', 'Tap to update');
+    }); });
+  }).observe(document.body, { childList: true });
+  setInterval(function () { addHero(); var s = document.querySelector('#lkhero .lh-sub'), h3 = hello(); if (s && s.textContent !== h3) s.textContent = h3; }, 1000); addHero();
 })();

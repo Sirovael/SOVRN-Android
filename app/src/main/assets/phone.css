@@ -558,3 +558,23 @@ body.np-full #win, body.np-full #homepg, body.np-full #mnav, body.np-full #mp, b
 body.np-open #coverbg i b, body.np-open .lh-ring, body.np-open .lh-orbit, body.np-open .lh-word, body.np-open #lkprev > b { animation-play-state: paused !important; }
 /* the sheet slides on the GPU */
 #np { will-change: transform; backface-visibility: hidden; }
+
+/* ===================== 1.4.3: visual fixes ===================== */
+/* Home headings: the two words are inline blocks and the space inside the second one collapses,
+   so the gap is a margin after the first word (it falls at the line end when the heading wraps) */
+html body #homepg h2 .c2 { white-space: normal !important; }
+html body #homepg h2 .c1 { margin-right: .3em; }
+/* logo + dotted wave: scroll with the page and fade (see phone.js); the desktop's push-down effect is off */
+#lktop { transform-origin: 50% 0; will-change: transform, opacity; }
+html body #homepg #hv { transform: none !important; opacity: 1 !important; }
+/* "update is out" notice as a card above the mini player */
+html body .lkupd { top: auto !important; bottom: calc(var(--navh) + var(--mph) + 22px + var(--safe)) !important; left: 14px !important; right: 14px !important;
+  transform: none !important; z-index: 70 !important; text-align: center; font: 600 14px Inter, system-ui, sans-serif !important; padding: 13px 18px !important; border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(var(--ac), .55), rgba(18,18,26,.85)) !important; border: 1px solid rgba(255,255,255,.14) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.45) !important; animation: lkToast .55s cubic-bezier(.34,1.4,.5,1) both; }
+html body.np-none .lkupd { bottom: calc(var(--navh) + 18px + var(--safe)) !important; }
+@keyframes lkToast { 0% { opacity: 0; transform: translateY(24px) scale(.96); } 100% { opacity: 1; transform: none; } }
+/* playlist page: the bar sticks flush to the top edge, so nothing peeks out above it */
+html body #res .pd-bar { top: -6px !important; border-radius: 0 0 18px 18px !important; background: rgba(14,14,22,.9) !important; }
+/* Settings: header solid all the way down, so rows do not show under the tabs */
+html body #sov #sp > h2 { background: linear-gradient(180deg, rgba(17,17,24,.98) 92%, rgba(17,17,24,0)) !important; }
