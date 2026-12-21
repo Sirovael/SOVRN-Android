@@ -22,6 +22,8 @@ Needs Android 8.0 or newer.
 
 - Search YouTube, YouTube Music, SoundCloud, Deezer, Apple Music and Audius, or all at once.
 - A phone-style player: mini player above the tab bar, tap or swipe up for full-screen Now playing, swipe down to close.
+- The heart opens Save to: pick Liked songs and any playlists for the song, or make a new playlist.
+- Equalizer button in Now playing.
 - Playback in the background, with controls in the notification and on the lock screen.
 - Synced lyrics, playlists, Liked songs, the queue, mixes, the equalizer and the visualizers.
 - Import Spotify and YouTube playlists.
