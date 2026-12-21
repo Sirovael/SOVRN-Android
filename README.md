@@ -32,17 +32,24 @@ Needs Android 8.0 or newer.
 - Moves with the music: particles, background glow, a ring visualiser round the cover and a spectrum in the mini player all follow the beat.
 - Animated SOVRN logo at the top of Home.
 - Settings, then Customize: colour themes, background style (Aurora, Glow, Album blur, Pure black), motion speed, sparkles, film grain, glass blur and darkness, roundness, mini player style and a spinning vinyl cover.
-- Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps.
+- Swipe the cover or the mini player to change song. Double-tap a side of the cover to jump 10 seconds.
+- Sleep timer and Share in Now playing.
+- Recent searches on the Search tab.
+- Opens with the song, the place in it and the queue you had last time.
+- Songs that fail to load are tried again with a fresh link, and playback carries on when the internet comes back.
+- Library backup in Settings: save Liked songs and playlists to a file, and load them on another phone.
+- Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps. After an update, SOVRN shows what is new.
 - The Back button closes pop-ups, then returns to Home.
 
 The desktop-only YouTube Recommended tab and the video player are left out of the phone version.
 
 ## How it works
 
-The interface is the desktop app's `src/index.html`, shown in a WebView. Two small files replace the Electron parts:
+The interface is the desktop app's `src/index.html`, shown in a WebView. These files replace the Electron parts:
 
 - `app/src/main/assets/shim.js` stands in for Electron and Node: search, lyrics, radio and playlist import run in the page, and their web requests go through the app so they are not blocked by the browser.
 - `app/src/main/assets/phone.css` and `phone.js` lay the interface out for a phone and connect it to the notification controls and the Back button.
+- `app/src/main/assets/extras.css` and `extras.js` add the phone-only features, such as the sleep timer, saved session and library backup.
 
 Streams are found with [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) (`Resolver.kt`) and served to the page from `http://127.0.0.1:47822`, the same address the desktop app uses.
 
@@ -57,6 +64,8 @@ tools/sync-ui.sh ../SOVRN/src     # copy the desktop interface in (optional, a c
 ```
 
 Without a `keystore.properties` file the release build is signed with the debug key.
+
+For each release, raise `versionCode` and `versionName` in `app/build.gradle.kts` and add a block for that version to `app/src/main/assets/whatsnew.js`. The app shows it once after the update.
 
 ## Live preview
 

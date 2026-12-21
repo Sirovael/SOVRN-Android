@@ -1,8 +1,12 @@
 // Android glue for the SOVRN UI: notification controls, back button, media info.
 (function () {
   var N = window.Native, g = function (i) { return document.getElementById(i); };
+  // Commands from the notification, the lock screen and headphones.
   window.__sovrnCmd = function (c) {
-    var b = g(c === 'toggle' ? 'pp' : c === 'next' ? 'next' : 'prev');
+    var a = g('au'), m = /^seek:(\d+)$/.exec(c);
+    if (m) { window.seek(+m[1] / 1000); return; }
+    if (c === 'play' && a && !a.paused || c === 'pause' && (!a || a.paused)) return;
+    var b = g({ toggle: 'pp', play: 'pp', pause: 'pp', next: 'next', prev: 'prev' }[c]);
     if (b) b.click();
   };
   var now = function () {
@@ -19,6 +23,13 @@
   var a = g('au');
   if (a) ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (e) { a.addEventListener(e, push); });
   setInterval(push, 2000);
+  // Position and length for the progress bar on the lock screen; Android moves it along by itself between updates.
+  function pushPos() {
+    var a = g('au'); if (!N || !N.mediaPos || !a || !a.getAttribute('src')) return;
+    var d = isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+    try { N.mediaPos(a.currentTime * 1000, d * 1000, a.playbackRate || 1); } catch (e) {}
+  }
+  if (a) ['playing', 'pause', 'seeked', 'durationchange', 'ratechange'].forEach(function (e) { a.addEventListener(e, pushPos); });
 
   // Back button: close whatever is open on top; otherwise go back to Home.
   // Returns true if it handled the press, false to let Android send the app to the background.
@@ -57,7 +68,7 @@
     mono: { n: 'Mono', c: [[128, 128, 142], [84, 84, 98], [166, 166, 178]] }
   };
   var LOOK0 = { theme: 'cover', bg: 'aurora', speed: 'normal', sparks: true, grain: true, blur: 26, tint: 55, nav: 35, rad: 18, art: 'round', mp: 'glass', bars: true,
-    screen: 'full', react: true, strength: 100, count: 36, shape: 'dots', ring: true, spec: true, flash: true, hero: true };
+    screen: 'full', haptic: true, swipe: true, react: true, strength: 100, count: 36, shape: 'dots', ring: true, spec: true, flash: true, hero: true };
   var look = Object.assign({}, LOOK0);
   try { Object.assign(look, JSON.parse(localStorage.getItem('sovrnLook') || '{}')); } catch (e) {}
   function applyLook() {
@@ -165,7 +176,11 @@
   setInterval(cover, 1000); repaint();
 
   // ---- Seeking: the desktop reloads the stream with &t= (an ffmpeg option); here the stream itself is seekable. ----
-  window.seek = function (t) { try { direct = true; off = 0; } catch (e) {} var a = g('au'); if (a) a.currentTime = Math.max(0, t || 0); };
+  window.seek = function (t) {
+    t = Math.max(0, t || 0); try { direct = true; off = 0; } catch (e) {}
+    if (window.__sovrnResume) { window.__sovrnResume.t = t; return; } // a song from last time that has not been started yet
+    var a = g('au'); if (a) a.currentTime = t;
+  };
 
   // ---- Phone chrome: bottom tabs, mini player, full-screen Now Playing ----
   var I = {
@@ -185,6 +200,8 @@
     add: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
     eq: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>',
+    share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/></svg>',
     queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M18 15v6l4-3z"/></svg>'
   };
   function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; }
@@ -198,7 +215,9 @@
     b.onclick = function () {
       var s = g('sov'); if (t[0] !== 'gear' && s && s.classList.contains('open')) window.__sovrnBack();
       if (t[0] === 'gear' && s && s.classList.contains('open')) { window.__sovrnBack(); return; }
-      clickId(t[0]); if (t[0] === 'srchbtn') setTimeout(function () { var q = g('q'); if (q) q.focus(); }, 150);
+      var again = b.classList.contains('on');
+      clickId(t[0]); if (t[0] === 'srchbtn') setTimeout(function () { var q = g('q'); if (q) { q.focus(); if (again) q.select(); } }, 150);
+      if (again) [g('homepg'), g('res')].forEach(function (p) { if (p) p.scrollTo({ top: 0, behavior: 'smooth' }); });
     };
     nav.appendChild(b);
   });
@@ -221,7 +240,8 @@
     '<div id="np-ctl"><button class="sm" id="np-shuf" aria-label="Shuffle">' + I.shuf + '</button><button class="sk" id="np-prev" aria-label="Previous">' + I.prev + '</button>' +
     '<button class="pp" id="np-pp" aria-label="Play">' + I.play + '</button><button class="sk" id="np-next" aria-label="Next">' + I.next + '</button>' +
     '<button class="sm" id="np-rep" aria-label="Repeat">' + I.rep + '</button></div>' +
-    '<div id="np-foot"><button id="np-lyr">' + I.lyr + 'Lyrics</button><button id="np-eq">' + I.eq + 'Equalizer</button></div>');
+    '<div id="np-foot"><button id="np-lyr">' + I.lyr + 'Lyrics</button><button id="np-sleep" class="ic" aria-label="Sleep timer">' + I.moon + '<span></span></button>' +
+    '<button id="np-share" class="ic" aria-label="Share">' + I.share + '</button><button id="np-eq">' + I.eq + 'Equalizer</button></div>');
   document.body.appendChild(np);
 
   // While Now playing covers the screen, the page under it is hidden so the phone stops drawing it.
@@ -240,15 +260,45 @@
   g('np-rep').onclick = function () { clickId('rep'); setTimeout(sync, 50); };
   g('np-lyr').onclick = function () { closeNp(); clickId('lvb'); };
   g('np-q').onclick = function () { closeNp(); clickId('art'); };
-  // swipe the sheet down to close it
-  var sy = null, dy = 0;
-  np.addEventListener('touchstart', function (e) { if (e.target.closest('#np-seek,#np-ctl,#np-foot')) return; sy = e.touches[0].clientY; dy = 0; np.classList.add('drag'); document.body.classList.remove('np-full'); }, { passive: true });
-  np.addEventListener('touchmove', function (e) { if (sy === null) return; dy = Math.max(0, e.touches[0].clientY - sy); np.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
-  np.addEventListener('touchend', function () { if (sy === null) return; sy = null; np.classList.remove('drag'); if (dy > 120) closeNp(); else { np.style.transform = ''; npT = setTimeout(function () { if (np.classList.contains('open')) document.body.classList.add('np-full'); }, 420); } });
-  // swipe the mini player up to open
-  var my = null;
-  mp.addEventListener('touchstart', function (e) { my = e.touches[0].clientY; }, { passive: true });
-  mp.addEventListener('touchend', function (e) { if (my !== null && my - e.changedTouches[0].clientY > 40) openNp(); my = null; });
+  // Swipes. The direction is decided after the first few pixels: down closes the sheet,
+  // sideways on the cover or the mini player changes the song.
+  function swipe(box, o) {
+    var x0, y0, dx, dy, ax = null, on = false;
+    box.addEventListener('touchstart', function (e) {
+      on = e.touches.length === 1 && !(o.skip && e.target.closest(o.skip)); if (!on) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = dy = 0; ax = null;
+    }, { passive: true });
+    box.addEventListener('touchmove', function (e) {
+      if (!on) return; dx = e.touches[0].clientX - x0; dy = e.touches[0].clientY - y0;
+      if (!ax) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+        ax = Math.abs(dx) > Math.abs(dy) ? (look.swipe && (!o.sideOn || e.target.closest(o.sideOn)) ? 'x' : 'none') : 'y';
+        if (ax === 'y' && o.yStart) o.yStart();
+      }
+      if (ax === 'x') o.side().forEach(function (n) { n.style.transition = 'none'; n.style.translate = dx * .6 + 'px 0'; n.style.opacity = String(Math.max(.25, 1 - Math.abs(dx) / 320)); });
+      else if (ax === 'y' && o.y) o.y(dy);
+    }, { passive: true });
+    function end(ok) {
+      if (!on) return; on = false;
+      if (ax === 'y' && o.yEnd) o.yEnd(ok ? dy : 0);
+      if (ax !== 'x') return;
+      var go2 = ok && Math.abs(dx) > 70;
+      o.side().forEach(function (n) { n.style.transition = 'translate .28s cubic-bezier(.2,.9,.25,1), opacity .28s'; n.style.translate = ''; n.style.opacity = ''; setTimeout(function () { n.style.transition = ''; }, 300); });
+      if (go2) { clickId(dx < 0 ? 'next' : 'prev'); setTimeout(sync, 60); }
+    }
+    box.addEventListener('touchend', function () { end(true); });
+    box.addEventListener('touchcancel', function () { end(false); });
+  }
+  swipe(np, {
+    skip: '#np-seek,#np-ctl,#np-foot', sideOn: '#np-art,#np-info', side: function () { return [np.querySelector('#np-art > div')]; },
+    yStart: function () { np.classList.add('drag'); document.body.classList.remove('np-full'); },
+    y: function (d) { np.style.transform = 'translateY(' + Math.max(0, d) + 'px)'; },
+    yEnd: function (d) {
+      np.classList.remove('drag'); if (d > 120) return closeNp();
+      np.style.transform = ''; clearTimeout(npT); npT = setTimeout(function () { if (np.classList.contains('open')) document.body.classList.add('np-full'); }, 420);
+    }
+  });
+  swipe(mp, { side: function () { return [g('mp-txt'), g('mp-art')]; }, yEnd: function (d) { if (d < -40) openNp(); } });
 
   // seek bar
   var rng = g('np-r'), dragging = false;
@@ -308,7 +358,7 @@
     savedUrl = x.url; wasSaved = sd;
     g('np-shuf').classList.toggle('on', on('shuf'));
     g('np-rep').classList.toggle('on', on('rep')); g('np-rep').classList.toggle('one', !!(g('rep') && g('rep').classList.contains('one')));
-    var d = length(), t = a ? a.currentTime : 0, p = d ? Math.min(1, t / d) : 0;
+    var rs = window.__sovrnResume, d = length(), t = rs ? rs.t : a ? a.currentTime : 0, p = d ? Math.min(1, t / d) : 0;
     mp.querySelector('#mp-prog i').style.width = (p * 100) + '%';
     if (!dragging) { rng.value = Math.round(p * 1000); rng.style.setProperty('--p', p * 100 + '%'); g('np-cur').textContent = fmt2(t); }
     g('np-dur').textContent = fmt2(d);
@@ -328,7 +378,8 @@
   }
   function syncTabs() { var x = now(); if (!(x && x.url)) { document.body.classList.add('np-none'); tabsOn(); } }
   if (a) ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange'].forEach(function (ev) { a.addEventListener(ev, sync); });
-  setInterval(function () { sync(); syncTabs(); }, 300);
+  setInterval(function () { if (document.hidden) return; sync(); syncTabs(); }, 300);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { sync(); syncTabs(); } });
   sync(); syncTabs();
 
   // Back closes the Now playing sheet first.
@@ -404,7 +455,9 @@
   // dimmed backdrop behind the equalizer sheet
   var eqd = el('div', { id: 'eqdim' }); document.body.appendChild(eqd);
   eqd.addEventListener('click', function () { var e = g('eqp'); if (e && e.classList.contains('on')) clickId('eqbtn'); });
-  setInterval(function () { var e = g('eqp'); eqd.classList.toggle('on', !!(e && e.classList.contains('on'))); }, 150);
+  // runs f now and whenever the element's class changes (cheaper than checking on a timer)
+  function onClass(id, f) { var e = g(id); if (!e) return; new MutationObserver(function () { f(e); }).observe(e, { attributes: true, attributeFilter: ['class'] }); f(e); }
+  onClass('eqp', function (e) { eqd.classList.toggle('on', e.classList.contains('on')); });
 
   // Settings that only make sense on a computer
   function trimSettings() {
@@ -420,7 +473,7 @@
   // backdrop behind the long-press menu
   var cxd = el('div', { id: 'ctxdim' }); document.body.appendChild(cxd);
   cxd.addEventListener('pointerdown', function (e) { e.preventDefault(); var c = g('ctx'); if (c) c.classList.remove('on'); cxd.classList.remove('on'); });
-  setInterval(function () { var c = g('ctx'); cxd.classList.toggle('on', !!(c && c.classList.contains('on'))); }, 120);
+  onClass('ctx', function (c) { cxd.classList.toggle('on', c.classList.contains('on')); });
 
   // Desktop hides search results after picking a song (to show lyrics beside them); on a phone keep the list.
   document.addEventListener('click', function (e) {
@@ -610,7 +663,11 @@
       if (document.body.classList.contains('np-full') || !held.length) return;
       var h = held; held = []; h.forEach(function (cb) { raf(cb); });
     }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    // The equalizer sheet opens on top of Now playing, so the lightning it draws when a preset is picked must keep running.
+    var eqLt = window._eqLt, inEq = false;
+    if (eqLt) window._eqLt = function () { inEq = true; try { eqLt(); } finally { inEq = false; } };
     window.requestAnimationFrame = function (cb) {
+      if (inEq && typeof cb === 'function') cb.__mine = true;
       if (typeof cb !== 'function' || cb.__mine) return raf(cb);
       if (document.body && document.body.classList.contains('np-full') && cb.name !== 'sync') { held.push(cb); return 0; }
       if (cb.name === 'draw') return raf(function w(t) { if (t - (cb.__lt || 0) < 31) return raf(w); cb.__lt = t; cb(t); });
@@ -703,6 +760,11 @@
     slider(gc, 'Tab bar darkness', 'nav', 5, 95, '%');
     slider(gc, 'Roundness', 'rad', 4, 30, 'px');
 
+    head('Touch');
+    var tc = card();
+    toggle(tc, 'Swipe to change song', 'Left or right on the cover or the mini player', 'swipe');
+    toggle(tc, 'Vibration', 'A light tap when you press a button', 'haptic');
+
     head('Player');
     var pl = card();
     chips(pl, 'Mini player', '', 'mp', [['glass', 'Glass'], ['tint', 'Cover tint'], ['solid', 'Solid']]);
@@ -756,8 +818,12 @@
   new MutationObserver(function (ms) {
     ms.forEach(function (m) { m.addedNodes.forEach(function (n) {
       if (n.nodeType !== 1 || n.parentNode !== document.body || !/ is out\. Click to update\./.test(n.textContent || '')) return;
-      n.classList.add('lkupd'); n.textContent = n.textContent.replace('Click to update.', 'Tap to update');
+      n.classList.add('lkupd'); n.textContent = n.textContent.replace('Click to update.', 'Tap to see what is new');
+      n.onclick = function () { n.remove(); if (window.__sovrnUpdate) window.__sovrnUpdate(); };
     }); });
   }).observe(document.body, { childList: true });
-  setInterval(function () { addHero(); var s = document.querySelector('#lkhero .lh-sub'), h3 = hello(); if (s && s.textContent !== h3) s.textContent = h3; }, 1000); addHero();
+  setInterval(function () { if (document.hidden) return; addHero(); var s = document.querySelector('#lkhero .lh-sub'), h3 = hello(); if (s && s.textContent !== h3) s.textContent = h3; }, 1000); addHero();
+
+  // helpers for extras.js
+  window.__sovrnUi = { el: el, g: g, now: now, I: I, np: np, mp: mp, sync: sync, replay: replay, clickId: clickId, length: length, slim: slim, onClass: onClass, look: function () { return look; } };
 })();

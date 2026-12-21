@@ -5,6 +5,15 @@
   var N = window.Native || null;
   window.process = { platform: 'android', env: {}, versions: {} };
 
+  // The page has some 25 quick timers that only refresh what is on screen. A page that plays music is not
+  // slowed down by the browser when the screen is off, so skip them while SOVRN cannot be seen (saves battery).
+  var si = window.setInterval.bind(window);
+  window.setInterval = function (f, ms) {
+    if (typeof f !== 'function' || !(ms < 1000)) return si.apply(null, arguments);
+    var a = [].slice.call(arguments, 2);
+    return si(function () { if (!document.hidden) f.apply(null, a); }, ms);
+  };
+
   // ---- fetch through Kotlin ----
   var pend = {}, nid = 1;
   window.__nat = function (id, st, b64, ct) {
@@ -241,7 +250,7 @@
           .then(function (j) {
             var apk = (j.assets || []).find(function (x) { return /\.apk$/i.test(x.name || ''); });
             upd = apk ? apk.browser_download_url : '';
-            return { cur: ver(), tag: String(j.tag_name || '').replace(/^v/, ''), url: j.html_url || 'https://github.com/' + REPO + '/releases' };
+            return { cur: ver(), tag: String(j.tag_name || '').replace(/^v/, ''), url: j.html_url || 'https://github.com/' + REPO + '/releases', notes: String(j.body || '').slice(0, 6000) };
           })
           .catch(function (e) { return { cur: ver(), err: String(e) }; });
         case 'upd-install': {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@drawable/sc_search" android:shortcutShortLabel="@string/sc_search">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.sirovael.sovrn" android:targetClass="dev.sirovael.sovrn.MainActivity">
+            <extra android:name="go" android:value="search"/>
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="library" android:enabled="true" android:icon="@drawable/sc_library" android:shortcutShortLabel="@string/sc_library">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.sirovael.sovrn" android:targetClass="dev.sirovael.sovrn.MainActivity">
+            <extra android:name="go" android:value="library"/>
+        </intent>
+    </shortcut>
+</shortcuts>

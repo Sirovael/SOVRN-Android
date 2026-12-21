@@ -5,11 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -28,6 +32,14 @@ class PlaybackService : Service() {
     private var thumb = ""
     private var art: Bitmap? = null
     private var playing = false
+    private var pos = 0L
+    private var dur = 0L
+    private var rate = 1f
+
+    /** Headphones unplugged or a Bluetooth speaker gone: pause instead of playing out loud. */
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = send("pause")
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -38,12 +50,15 @@ class PlaybackService : Service() {
             nm.createNotificationChannel(NotificationChannel(CH, "Playback", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         session = MediaSession(this, "SOVRN")
         session.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = send("toggle")
-            override fun onPause() = send("toggle")
+            override fun onPlay() = send("play")
+            override fun onPause() = send("pause")
+            override fun onStop() = send("pause")
+            override fun onSeekTo(p: Long) = send("seek:${maxOf(0L, p)}")
             override fun onSkipToNext() = send("next")
             override fun onSkipToPrevious() = send("prev")
         })
         session.isActive = true
+        registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     private fun send(cmd: String) { MainActivity.current?.command(cmd) }
@@ -58,9 +73,25 @@ class PlaybackService : Service() {
     }
 
     fun set(t: String, a: String, th: String, p: Boolean) {
+        if (t != title || a != artist) { pos = 0; dur = 0 }
         title = t; artist = a; playing = p
         if (th != thumb) { thumb = th; art = null; loadArt(th) }
         update()
+    }
+
+    /** New position, length and speed from the page. */
+    fun position(p: Long, d: Long, r: Float) {
+        val len = d != dur
+        pos = p; dur = d; rate = if (r > 0f) r else 1f
+        if (len) update() else state()
+    }
+
+    private fun state() {
+        session.setPlaybackState(PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, pos, if (playing) rate else 0f)
+            .build())
     }
 
     private fun loadArt(u: String) {
@@ -84,13 +115,10 @@ class PlaybackService : Service() {
         val md = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+        if (dur > 0) md.putLong(MediaMetadata.METADATA_KEY_DURATION, dur)
         art?.let { md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
         session.setMetadata(md.build())
-        session.setPlaybackState(PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-            .build())
+        state()
 
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE)
@@ -100,7 +128,7 @@ class PlaybackService : Service() {
             .setContentText(artist)
             .setLargeIcon(art)
             .setContentIntent(open)
-            .setOngoing(true)
+            .setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(action("prev", android.R.drawable.ic_media_previous, "Previous", 1))
             .addAction(if (playing) action("toggle", android.R.drawable.ic_media_pause, "Pause", 2)
@@ -114,6 +142,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        try { unregisterReceiver(noisy) } catch (_: Exception) {}
         session.release()
         super.onDestroy()
     }

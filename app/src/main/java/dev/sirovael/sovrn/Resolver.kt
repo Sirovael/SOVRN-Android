@@ -23,7 +23,12 @@ object Resolver {
     private val cache = HashMap<String, Stream>()
     private val vcache = HashMap<String, Stream>()
 
+    /** The page adds `fresh=<number>` when a song failed: each new number forgets the saved link once. */
+    private val freshSeen = HashMap<String, String>()
+
     init { NewPipe.init(NpDownloader) }
+
+    private fun forget(u: String) { synchronized(cache) { cache.remove(u) } }
 
     fun ready() {}
 
@@ -67,18 +72,24 @@ object Resolver {
         if (uri.path == "/vi") return WebResourceResponse("text/plain", "utf-8", 200, "OK", cors, "".byteInputStream())
         if (uri.path == "/v") return try { proxy(video(u) ?: throw Exception("no video"), req, cors, "video/mp4") } catch (e: Exception) { WebResourceResponse("text/plain", "utf-8", 500, "Error", cors, "".byteInputStream()) }
         return try {
+            uri.getQueryParameter("fresh")?.let { n -> synchronized(freshSeen) { if (freshSeen.put(u, n) != n) forget(u) } }
             val r = resolve(u) ?: return WebResourceResponse("text/plain", "utf-8", 500, "Error", cors, "".byteInputStream())
             if (uri.path == "/i") {
                 val js = """{"duration":${r.duration},"direct":true}"""
                 return WebResourceResponse("application/json", "utf-8", 200, "OK", cors, js.byteInputStream())
             }
-            proxy(r, req, cors, "audio/mp4")
+            proxy(r, req, cors, "audio/mp4") { forget(u); resolve(u) }
         } catch (e: Exception) { WebResourceResponse("text/plain", "utf-8", 500, "Error", cors, "".byteInputStream()) }
     }
 
-    private fun proxy(st: Stream, req: WebResourceRequest, cors: MutableMap<String, String>, type: String): WebResourceResponse {
-        val c = URL(st.url).openConnection() as HttpURLConnection
-        c.setRequestProperty("User-Agent", UA)
+    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15000; readTimeout = 30000
+        setRequestProperty("User-Agent", UA)
+    }
+
+    /** Passes a stream on to the page. When the site says the link has expired, `again` gets a new one and it is tried once more. */
+    private fun proxy(st: Stream, req: WebResourceRequest, cors: MutableMap<String, String>, type: String, again: (() -> Stream?)? = null): WebResourceResponse {
+        val c = open(st.url)
         if (st.hls) {
             // Hand the playlist to the media player as-is; its segment links are absolute.
             val body = c.inputStream.use { it.readBytes() }
@@ -86,6 +97,10 @@ object Resolver {
         }
         req.requestHeaders["Range"]?.let { c.setRequestProperty("Range", it) }
         val code = c.responseCode
+        if (again != null && (code == 403 || code == 404 || code == 410)) {
+            c.disconnect()
+            again()?.let { return proxy(it, req, cors, type) }
+        }
         for (k in listOf("Content-Length", "Content-Range", "Accept-Ranges")) c.getHeaderField(k)?.let { cors[k] = it }
         return WebResourceResponse(c.contentType ?: type, null, code, if (code == 206) "Partial Content" else "OK", cors, c.inputStream)
     }

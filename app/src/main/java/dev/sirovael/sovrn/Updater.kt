@@ -1,11 +1,16 @@
 package dev.sirovael.sovrn
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -25,12 +30,14 @@ object Updater {
         if (busy) { done("already updating"); return }
         busy = true
         Thread {
+            val pi = ctx.packageManager.packageInstaller
+            var made = -1
             try {
-                val pi = ctx.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(ctx.packageName)
                 if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 val id = pi.createSession(params)
+                made = id
                 pi.openSession(id).use { s ->
                     var c = URL(url).openConnection() as HttpURLConnection
                     c.instanceFollowRedirects = true
@@ -61,6 +68,7 @@ object Updater {
                 }
                 done(null)
             } catch (e: Exception) {
+                if (made >= 0) try { pi.abandonSession(made) } catch (_: Exception) {}
                 done(e.message ?: "update failed")
             } finally { busy = false }
         }.start()
@@ -82,4 +90,39 @@ class UpdateReceiver : BroadcastReceiver() {
             else -> MainActivity.current?.updateFailed(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "install failed")
         }
     }
+}
+
+/**
+ * Android closes an app while it is being replaced. After an update started from inside SOVRN, open it again;
+ * where Android does not let an app open itself, show a notification that does it with one tap.
+ */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // installed by SOVRN's own updater, not by a file manager or a store (those offer to open the app themselves)
+        val by = try {
+            if (Build.VERSION.SDK_INT >= 30) ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName
+            else @Suppress("DEPRECATION") ctx.packageManager.getInstallerPackageName(ctx.packageName)
+        } catch (_: Exception) { null }
+        if (by != ctx.packageName) return
+        val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(open) } catch (_: Exception) {}
+        val wait = goAsync()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (MainActivity.current == null) notify(ctx, open)
+            wait.finish()
+        }, 2500)
+    }
+
+    private fun notify(ctx: Context, open: Intent) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "Updates", NotificationManager.IMPORTANCE_HIGH))
+        val v = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        nm.notify(NOTE, Notification.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("SOVRN $v is ready").setContentText("Tap to open it and see what's new")
+            .setContentIntent(PendingIntent.getActivity(ctx, 9, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true).build())
+    }
+
+    companion object { const val CH = "updates"; const val NOTE = 9 }
 }

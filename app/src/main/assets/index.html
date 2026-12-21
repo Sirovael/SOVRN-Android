@@ -1971,4 +1971,4 @@ function apply(){document.documentElement.classList.toggle('aurora',on())}apply(
 function addSetting(){const sp=document.getElementById('sp'),pr=document.getElementById('opriv');if(!sp||!pr||document.getElementById('oaur'))return;const row=document.createElement('div');row.className='sr';const s=document.createElement('span');s.textContent='Aurora mode';const sw=document.createElement('div');sw.className='sw2'+(on()?' on':'');sw.id='oaur';sw.title='Northern lights behind the app that move with the bass';sw.onclick=()=>{localStorage.setItem(K,on()?'0':'1');sw.classList.toggle('on',on());apply()};row.appendChild(s);row.appendChild(sw);pr.closest('.sr').insertAdjacentElement('beforebegin',row)}
 setInterval(addSetting,1500);
 })();</script>
-<link rel="stylesheet" href="phone.css"><script src="phone.js"></script></body></html>
+<link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="extras.css"><script src="phone.js"></script><script src="whatsnew.js"></script><script src="extras.js"></script></body></html>

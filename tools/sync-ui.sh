@@ -23,7 +23,7 @@ head = '<meta name="viewport" content="width=device-width,initial-scale=1,maximu
 i = html.index("<head>") + len("<head>")
 html = html[:i] + head + html[i:]
 j = html.rindex("</body>")
-html = html[:j] + '<link rel="stylesheet" href="phone.css"><script src="phone.js"></script>' + html[j:]
+html = html[:j] + '<link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="extras.css"><script src="phone.js"></script><script src="whatsnew.js"></script><script src="extras.js"></script>' + html[j:]
 open(sys.argv[2], "w", encoding="utf-8").write(html)
 PY
 echo "UI synced from $SRC"

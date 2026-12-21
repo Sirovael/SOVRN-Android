@@ -149,6 +149,8 @@ body.np-none #mp { transform: translateY(20px); opacity: 0; pointer-events: none
 #eqp { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; max-width: none !important; max-height: 82dvh !important; overflow-y: auto !important;
   border-radius: 22px 22px 0 0 !important; padding-bottom: calc(18px + var(--safe)) !important; transform-origin: bottom center !important; z-index: 9000 !important; }
 #eqp:not(.on) { pointer-events: none; }
+/* the lightning canvas and the rings reach past the sheet's edges: clip them so the sheet cannot scroll sideways */
+#eqp { overflow-x: hidden !important; }
 
 /* crop the black bars out of YouTube 4:3 thumbnails */
 img.yt43 { object-fit: cover !important; object-view-box: inset(12.5% 0 12.5% 0); }
