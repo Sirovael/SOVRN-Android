@@ -214,7 +214,7 @@
     } catch (er) { return { ok: false, error: String(er && er.message || er).slice(0, 120) }; }
   }
 
-  var REPO = 'Sirovael/SOVRN-Android';
+  var REPO = 'Sirovael/SOVRN-Android', upd = '';
   var ver = function () { try { return N ? N.version() : '0.0.0'; } catch (e) { return '0.0.0'; } };
   var listeners = {};
   var ipc = {
@@ -238,9 +238,17 @@
         case 'theme': return P(null);
         case 'yt-rec': return P({ ok: false, error: 'YouTube recommendations need a desktop browser login, so they are not available on Android yet.' });
         case 'upd-check': return getJson('https://api.github.com/repos/' + REPO + '/releases/latest', { Accept: 'application/vnd.github+json' })
-          .then(function (j) { return { cur: ver(), tag: String(j.tag_name || '').replace(/^v/, ''), url: j.html_url || 'https://github.com/' + REPO + '/releases' }; })
+          .then(function (j) {
+            var apk = (j.assets || []).find(function (x) { return /\.apk$/i.test(x.name || ''); });
+            upd = apk ? apk.browser_download_url : '';
+            return { cur: ver(), tag: String(j.tag_name || '').replace(/^v/, ''), url: j.html_url || 'https://github.com/' + REPO + '/releases' };
+          })
           .catch(function (e) { return { cur: ver(), err: String(e) }; });
-        case 'upd-install': return P({ err: 'manual' });
+        case 'upd-install': {
+          if (!N || !N.update) return P({ err: 'manual' });
+          var go = function () { if (!upd) return { err: 'manual' }; N.update(upd); return { ok: true }; };
+          return upd ? P(go()) : ipc.invoke('upd-check').then(go);
+        }
         case 'upd-open': if (/^https:\/\/github\.com\//.test(a || '') && N) N.open(String(a).replace('Sirovael/SOVRN/', REPO + '/')); return P(1);
       }
       return P(null);

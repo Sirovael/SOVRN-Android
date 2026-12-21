@@ -24,9 +24,11 @@ Needs Android 8.0 or newer.
 - Playback in the background, with controls in the notification and on the lock screen.
 - Synced lyrics, playlists, Liked songs, the queue, mixes, the equalizer and the visualizers.
 - Import Spotify and YouTube playlists.
+- The background takes its colours from the cover of the song that is playing.
+- Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps.
 - The Back button closes pop-ups, then returns to Home.
 
-Not on Android yet: the Recommended tab (it reads your YouTube login from a desktop browser) and in-app installing of updates. SOVRN still tells you when a new version is out.
+Not on Android yet: the Recommended tab (it reads your YouTube login from a desktop browser).
 
 ## How it works
 

@@ -37,7 +37,26 @@ class MainActivity : Activity() {
         runOnUiThread { web.evaluateJavascript("window.__sovrnCmd&&window.__sovrnCmd('$cmd')", null) }
     }
 
+    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+
+    fun updateFailed(msg: String) = js("window.__sovrnEmit&&window.__sovrnEmit('upd-fail'," + JSONObject.quote(msg) + ")")
+
     inner class Bridge {
+        /** Downloads and installs a new version from the SOVRN-Android GitHub releases. */
+        @JavascriptInterface
+        fun update(url: String) {
+            Updater.start(this@MainActivity, url,
+                { p -> js("window.__sovrnEmit&&window.__sovrnEmit('upd-prog','p',$p)") },
+                { err -> if (err == null) js("window.__sovrnEmit&&window.__sovrnEmit('upd-prog','done')") else updateFailed(err) })
+        }
+
+        /** Tints the system bars to match the page background. */
+        @JavascriptInterface
+        fun bars(color: String) {
+            val c = try { Color.parseColor(color) } catch (_: Exception) { return }
+            runOnUiThread { window.statusBarColor = c; window.navigationBarColor = c }
+        }
+
         @JavascriptInterface
         fun http(id: Int, method: String, url: String, headers: String, body: String) {
             Thread {
