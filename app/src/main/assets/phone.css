@@ -1,0 +1,37 @@
+/* SOVRN phone layout. Loaded after every desktop style block, so it wins ties. */
+html { background: #0d0d12; }
+html, body { height: 100dvh !important; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body { background: radial-gradient(120% 70% at 50% 0%, rgba(var(--ac), .55), transparent 70%), #0d0d12 !important; }
+* { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+
+/* player: a two-row card at the bottom */
+#left {
+  left: 8px !important; right: 8px !important; width: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+  height: auto !important; padding: 10px 12px 8px !important; border-radius: 22px !important;
+  display: grid !important; grid-template-columns: 52px minmax(0, 1fr) !important; grid-template-rows: auto auto auto !important;
+  grid-template-areas: "art ni" "ctl ctl" "sk sk" !important; column-gap: 10px !important; row-gap: 2px !important; transform: none !important;
+}
+#art { grid-area: art; width: 52px !important; height: 52px !important; border-radius: 12px !important; }
+#ni { grid-area: ni; width: auto !important; min-width: 0 !important; height: auto !important; align-self: center; display: flex !important; align-items: center; gap: 4px; }
+#ni .nt { flex: 1 1 auto; min-width: 0 !important; max-width: none !important; overflow: hidden !important; }
+#ni button { flex: none; }
+#ctl { grid-area: ctl; width: auto !important; justify-content: space-evenly !important; gap: 0 !important; height: 46px !important; }
+#sk { grid-area: sk; width: auto !important; }
+#vol { display: none !important; }
+
+/* side bar: thin rail */
+#side { transform: scale(.95); transform-origin: top left; }
+
+/* content leaves room for the player card */
+#right, #homepg { bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
+#right { left: 64px !important; right: 6px !important; width: auto !important; }
+#sk { justify-self: stretch !important; width: 100% !important; display: flex !important; align-items: center; gap: 8px; }
+#sk #bar { flex: 1 1 auto !important; width: auto !important; min-width: 40px; }
+#ni { overflow: visible !important; }
+#ni .nt { display: flex !important; flex-direction: column; justify-content: center; padding: 2px 0; }
+#t { font-size: 15px !important; line-height: 1.25 !important; }
+#a { font-size: 12.5px !important; margin-top: 1px !important; }
+#gear { top: auto !important; bottom: calc(158px + env(safe-area-inset-bottom)) !important; left: 14px !important; }
+#t, #a { transform: none !important; }
+#ni { align-items: center !important; }
