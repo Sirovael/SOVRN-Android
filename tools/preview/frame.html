@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SOVRN · live preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Fredoka;src:url(/fonts/Fredoka.ttf)}
+:root{--bg:#0d0d12;--card:#15151c;--line:#262631;--mut:#8a8a9a;--txt:#ececf2;--ac:#8b7bff;--ok:#4ade80}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 20% 0%,#1b1830,var(--bg));color:var(--txt);font:14px/1.45 Fredoka,system-ui,sans-serif}
+body{display:flex;gap:28px;padding:24px;align-items:stretch}
+#stage{flex:1;display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0}
+#bar{display:flex;gap:6px;align-items:center}
+#bar button{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+#bar button.on{color:var(--txt);border-color:var(--ac)}
+#fit{flex:1;width:100%;display:flex;justify-content:center;align-items:flex-start;min-height:0}
+#phone{position:relative;border-radius:46px;padding:12px;background:#050507;box-shadow:0 0 0 2px #2a2a35,0 30px 80px #0009;transform-origin:top center}
+#phone iframe{display:block;border:0;border-radius:34px;background:#0d0d12}
+#flash{position:absolute;left:50%;top:22px;transform:translate(-50%,-8px);background:var(--ac);color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;opacity:0;transition:.25s;pointer-events:none}
+#flash.on{opacity:1;transform:translate(-50%,0)}
+aside{width:340px;flex:none;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.card{background:#15151ccc;border:1px solid var(--line);border-radius:18px;padding:16px}
+.k{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between}
+#task{font-size:19px;font-weight:600;margin:0 0 10px}
+#prog{height:6px;border-radius:9px;background:var(--line);overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),#c78bff);transition:width .4s}
+ol{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+li{display:flex;gap:10px;align-items:flex-start;color:var(--mut)}
+li b{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);margin-top:1px}
+li.done{color:var(--txt)}li.done b{background:var(--ok);border-color:var(--ok)}
+li.now{color:var(--txt);font-weight:600}li.now b{border-color:var(--ac);box-shadow:0 0 0 4px #8b7bff33;animation:p 1.2s infinite}
+@keyframes p{50%{box-shadow:0 0 0 7px #8b7bff11}}
+#note{color:var(--txt)}
+.log{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.log div{display:flex;gap:10px}.log span{color:var(--mut);flex:none;width:62px;font-variant-numeric:tabular-nums}
+.log code{font-size:12px;color:#c9c3ff;word-break:break-all}
+#idle{color:var(--mut)}
+#live{width:8px;height:8px;border-radius:50%;background:#555;display:inline-block}
+#live.ok{background:var(--ok)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bar">
+    <button data-w="360" data-h="760">Small</button>
+    <button data-w="393" data-h="852" class="on">Medium</button>
+    <button data-w="412" data-h="915">Large</button>
+    <button id="rl">Reload</button>
+  </div>
+  <div id="fit"><div id="phone"><iframe id="app" src="/index.html"></iframe><div id="flash">Updated</div></div></div>
+</div>
+<aside>
+  <div class="card">
+    <div class="k"><span>Working on</span><span><i id="live"></i></span></div>
+    <h1 id="task">Nothing right now</h1>
+    <div id="prog"><i></i></div>
+    <ol id="steps"></ol>
+  </div>
+  <div class="card"><div class="k">Right now</div><div id="note"><span id="idle">Waiting for the next step.</span></div></div>
+  <div class="card"><div class="k">Activity</div><div class="log" id="log"></div></div>
+  <div class="card"><div class="k">Files changed</div><div class="log" id="files"></div></div>
+</aside>
+<script>
+var app = document.getElementById('app'), phone = document.getElementById('phone');
+var W = 393, H = 852, seen = 0, first = true;
+function fit() {
+  app.style.width = W + 'px'; app.style.height = H + 'px';
+  var room = document.getElementById('fit').clientHeight - 4;
+  var s = Math.min(1, room / (H + 24));
+  phone.style.transform = 'scale(' + s + ')';
+}
+document.querySelectorAll('#bar [data-w]').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('#bar [data-w]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    W = +b.dataset.w; H = +b.dataset.h; fit();
+  };
+});
+document.getElementById('rl').onclick = function () { reload(false); };
+addEventListener('resize', fit); fit();
+
+function reload(flash) {
+  app.contentWindow.location.reload();
+  if (flash) { var f = document.getElementById('flash'); f.classList.add('on'); setTimeout(function () { f.classList.remove('on'); }, 1400); }
+}
+addEventListener('message', function (e) { if (e.data && e.data.bars) phone.style.background = e.data.bars; });
+
+function ago(t) {
+  var s = Math.max(0, Math.round(Date.now() / 1000 - t));
+  return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago';
+}
+function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+function draw(st) {
+  var steps = st.steps || [], done = steps.filter(function (x) { return x.state === 'done'; }).length;
+  document.getElementById('task').textContent = st.task || 'Nothing right now';
+  document.querySelector('#prog i').style.width = steps.length ? (100 * done / steps.length) + '%' : '0';
+  document.getElementById('steps').innerHTML = steps.map(function (x) {
+    return '<li class="' + x.state + '"><b></b><div>' + esc(x.text) + '</div></li>';
+  }).join('');
+  var log = st.log || [];
+  document.getElementById('note').innerHTML = log.length ? esc(log[log.length - 1].text) : '<span id="idle">Waiting for the next step.</span>';
+  document.getElementById('log').innerHTML = log.slice(-12).reverse().map(function (x) {
+    return '<div><span>' + ago(x.at) + '</span><div>' + esc(x.text) + '</div></div>';
+  }).join('');
+}
+
+function poll() {
+  fetch('/__state').then(function (r) { return r.json(); }).then(function (j) {
+    document.getElementById('live').className = 'ok';
+    draw(j.status || {});
+    document.getElementById('files').innerHTML = j.recent.map(function (x) {
+      return '<div><span>' + ago(x.at) + '</span><code>' + esc(x.file.replace('app/src/main/', '')) + '</code></div>';
+    }).join('');
+    if (!first && j.assets > seen) reload(true);
+    seen = j.assets; first = false;
+  }).catch(function () { document.getElementById('live').className = ''; })
+    .finally(function () { setTimeout(poll, 1000); });
+}
+poll();
+</script>
+</body>
+</html>

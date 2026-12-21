@@ -13,6 +13,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -26,6 +28,59 @@ import java.net.URL
 
 class MainActivity : Activity() {
     lateinit var web: WebView
+    private var screen = "full"
+    private var barColor = Color.parseColor("#0d0d12")
+    private var insetCss = ""
+
+    /**
+     * Fullscreen: the page is drawn behind the status bar, the navigation bar and the camera cutout,
+     * and the bars are hidden (a swipe from the edge shows them for a moment).
+     * The page gets the space it must keep clear (the cutout, or bars that stay) as --sat and --sab.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyScreen() {
+        val hideStatus = screen != "off"
+        val hideNav = screen == "full"
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+            val c = window.insetsController
+            if (c != null) {
+                c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (hideStatus) c.hide(WindowInsets.Type.statusBars()) else c.show(WindowInsets.Type.statusBars())
+                if (hideNav) c.hide(WindowInsets.Type.navigationBars()) else c.show(WindowInsets.Type.navigationBars())
+            }
+        } else {
+            var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (hideStatus) f = f or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            if (hideNav) f = f or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            window.decorView.systemUiVisibility = f
+        }
+        val clear = if (screen == "off") barColor else Color.TRANSPARENT
+        window.statusBarColor = clear
+        window.navigationBarColor = clear
+        if (Build.VERSION.SDK_INT >= 29) { window.isNavigationBarContrastEnforced = false; window.isStatusBarContrastEnforced = false }
+        web.requestApplyInsets()
+    }
+
+    /** Sends the space to keep clear at the top and bottom to the page, in CSS pixels. */
+    @Suppress("DEPRECATION")
+    private fun sendInsets(i: WindowInsets) {
+        val d = resources.displayMetrics.density
+        var top: Int; var bottom: Int
+        if (Build.VERSION.SDK_INT >= 30) {
+            // bars that are showing for good, plus the camera cutout; bars hidden by fullscreen do not count
+            val cut = i.getInsets(WindowInsets.Type.displayCutout())
+            val st = if (screen == "off") i.getInsets(WindowInsets.Type.statusBars()).top else 0
+            val nb = if (screen == "full") 0 else i.getInsets(WindowInsets.Type.navigationBars()).bottom
+            top = maxOf(cut.top, st); bottom = maxOf(cut.bottom, nb)
+        } else {
+            top = if (screen == "off") i.systemWindowInsetTop else (if (Build.VERSION.SDK_INT >= 28) i.displayCutout?.safeInsetTop ?: 0 else 0)
+            bottom = if (screen == "full") 0 else i.systemWindowInsetBottom
+        }
+        insetCss = "document.documentElement.style.setProperty('--sat','${(top / d).toInt()}px');document.documentElement.style.setProperty('--sab','${(bottom / d).toInt()}px')"
+        web.evaluateJavascript(insetCss, null)
+    }
 
     companion object {
         /** The open activity, so the playback notification can reach the player. */
@@ -50,11 +105,20 @@ class MainActivity : Activity() {
                 { err -> if (err == null) js("window.__sovrnEmit&&window.__sovrnEmit('upd-prog','done')") else updateFailed(err) })
         }
 
-        /** Tints the system bars to match the page background. */
+        /** Tints the system bars to match the page background (seen only when they are not hidden). */
         @JavascriptInterface
         fun bars(color: String) {
             val c = try { Color.parseColor(color) } catch (_: Exception) { return }
-            runOnUiThread { window.statusBarColor = c; window.navigationBarColor = c }
+            barColor = c
+            runOnUiThread { if (screen == "off") { window.statusBarColor = c; window.navigationBarColor = c } }
+        }
+
+        /** Screen mode from Settings > Customize: "full" (no status or navigation bar), "status" (no status bar) or "off". */
+        @JavascriptInterface
+        fun fullscreen(mode: String) {
+            if (mode != "full" && mode != "status" && mode != "off") return
+            getSharedPreferences("sovrn", MODE_PRIVATE).edit().putString("screen", mode).apply()
+            runOnUiThread { screen = mode; applyScreen() }
         }
 
         @JavascriptInterface
@@ -112,15 +176,15 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         current = this
-        window.statusBarColor = Color.parseColor("#0d0d12")
-        window.navigationBarColor = Color.parseColor("#0d0d12")
-        if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        screen = getSharedPreferences("sovrn", MODE_PRIVATE).getString("screen", "full") ?: "full"
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
 
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#0d0d12"))
         web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.setOnApplyWindowInsetsListener { v, i -> sendInsets(i); v.onApplyWindowInsets(i) }
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -133,6 +197,9 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "Native")
         web.webChromeClient = WebChromeClient()
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String) {
+                if (insetCss.isNotEmpty()) v.evaluateJavascript(insetCss, null)
+            }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = Resolver.intercept(r) ?: super.shouldInterceptRequest(v, r)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url.toString()
@@ -142,7 +209,14 @@ class MainActivity : Activity() {
             }
         }
         setContentView(web)
+        applyScreen()
         if (b != null) web.restoreState(b) else web.loadUrl("file:///android_asset/index.html")
+    }
+
+    // the bars come back after dialogs and app switches; hide them again
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyScreen()
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }

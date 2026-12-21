@@ -27,7 +27,11 @@ Needs Android 8.0 or newer.
 - Playback in the background, with controls in the notification and on the lock screen.
 - Synced lyrics, playlists, Liked songs, the queue, mixes, the equalizer and the visualizers.
 - Import Spotify and YouTube playlists.
-- The background takes its colours from the cover of the song that is playing.
+- The background takes its colours from the cover of the song that is playing, as slowly moving light.
+- Glass mini player and a see-through tab bar, with animations throughout.
+- Moves with the music: particles, background glow, a ring visualiser round the cover and a spectrum in the mini player all follow the beat.
+- Animated SOVRN logo at the top of Home.
+- Settings, then Customize: colour themes, background style (Aurora, Glow, Album blur, Pure black), motion speed, sparkles, film grain, glass blur and darkness, roundness, mini player style and a spinning vinyl cover.
 - Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps.
 - The Back button closes pop-ups, then returns to Home.
 
@@ -53,6 +57,14 @@ tools/sync-ui.sh ../SOVRN/src     # copy the desktop interface in (optional, a c
 ```
 
 Without a `keystore.properties` file the release build is signed with the debug key.
+
+## Live preview
+
+`tools/preview.sh` opens the app's screens in a desktop browser, inside a phone frame.
+The phone view reloads by itself each time a file in `app/src/main/assets` changes.
+A side panel shows the task in progress, its steps, recent activity and the files changed last.
+Set the panel with `tools/step.sh` (`task`, `next`, `say`, `done`, `clear`).
+Search, lyrics and imports work in the preview. Audio does not: streams come from the Kotlin side on the phone.
 
 ## License
 
