@@ -93,6 +93,7 @@
       'radial-gradient(80% 50% at 95% 35%,' + rgb(b, .8) + ',transparent 70%),' +
       'radial-gradient(100% 60% at 40% 100%,' + rgb(c, .85) + ',transparent 75%),' + hex(base);
     next.classList.add('on'); layers[top].classList.remove('on'); top = 1 - top;
+    document.documentElement.style.setProperty('--mpc', tone(cols[0], .3).join(','));
     try { N && N.bars && N.bars(hex(tone(cols[0], .12))); } catch (e) {}
   }
   function cover() {
@@ -101,4 +102,141 @@
     loadImg(u).then(function (img) { if (u !== lastThumb) return; var p = palette(img); if (p.length) paint(p); }).catch(function () {});
   }
   setInterval(cover, 1000);
+
+  // ---- Seeking: the desktop reloads the stream with &t= (an ffmpeg option); here the stream itself is seekable. ----
+  window.seek = function (t) { try { direct = true; off = 0; } catch (e) {} var a = g('au'); if (a) a.currentTime = Math.max(0, t || 0); };
+
+  // ---- Phone chrome: bottom tabs, mini player, full-screen Now Playing ----
+  var I = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    lib: '<svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16"/><path d="m14 4.5 5 15"/></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.3"/><rect x="14" y="4.5" width="4" height="15" rx="1.3"/></svg>',
+    prev: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="2.6" height="14" rx="1.3"/><path d="M20 6.2v11.6a1 1 0 0 1-1.5.86L9.4 12.86a1 1 0 0 1 0-1.72l9.1-5.8A1 1 0 0 1 20 6.2z"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><rect x="17.4" y="5" width="2.6" height="14" rx="1.3"/><path d="M4 6.2v11.6a1 1 0 0 0 1.5.86l9.1-5.8a1 1 0 0 0 0-1.72L5.5 5.34A1 1 0 0 0 4 6.2z"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.6 4.8 6.9 4.8c2 0 3.6 1.1 5.1 3 1.5-1.9 3.1-3 5.1-3 3.3 0 5.2 3.2 4.1 6.4-1.7 4.7-9.2 9.3-9.2 9.3z"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+    shuf: '<svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+    rep: '<svg viewBox="0 0 24 24"><path d="m17 1 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 23-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+    lyr: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M18 15v6l4-3z"/></svg>'
+  };
+  function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; }
+  function clickId(id) { var b = g(id); if (b) b.click(); }
+
+  // tabs
+  var nav = el('nav', { id: 'mnav' });
+  var tabs = [['home', 'Home', I.home, 'home'], ['srchbtn', 'Search', I.search, 'search'], ['pls', 'Library', I.lib, 'lib'], ['gear', 'Settings', I.gear, 'set']];
+  tabs.forEach(function (t) {
+    var b = el('button', { 'data-for': t[0], 'aria-label': t[1] }, t[2] + '<span>' + t[1] + '</span>');
+    b.onclick = function () {
+      var s = g('sov'); if (t[0] !== 'gear' && s && s.classList.contains('open')) window.__sovrnBack();
+      if (t[0] === 'gear' && s && s.classList.contains('open')) { window.__sovrnBack(); return; }
+      clickId(t[0]); if (t[0] === 'srchbtn') setTimeout(function () { var q = g('q'); if (q) q.focus(); }, 150);
+    };
+    nav.appendChild(b);
+  });
+  document.body.appendChild(nav);
+
+  // mini player
+  var mp = el('div', { id: 'mp' },
+    '<div id="mp-art"></div><div id="mp-txt"><div id="mp-t"></div><div id="mp-a"></div></div>' +
+    '<button class="fav" id="mp-fav" aria-label="Like">' + I.heart + '</button><button class="pp" id="mp-pp" aria-label="Play">' + I.play + '</button>' +
+    '<div id="mp-prog"><i></i></div>');
+  document.body.appendChild(mp);
+
+  // now playing
+  var np = el('div', { id: 'np' },
+    '<div id="np-head"><button id="np-close" aria-label="Close">' + I.down + '</button><span>Now playing</span><button id="np-q" aria-label="Playlist">' + I.queue + '</button></div>' +
+    '<div id="np-art"><div></div></div>' +
+    '<div id="np-info"><div><div id="np-t"></div><div id="np-a"></div></div><button class="fav" id="np-fav" aria-label="Like">' + I.heart + '</button></div>' +
+    '<div id="np-seek"><input type="range" id="np-r" min="0" max="1000" value="0"><div id="np-times"><span id="np-cur">0:00</span><span id="np-dur">0:00</span></div></div>' +
+    '<div id="np-ctl"><button class="sm" id="np-shuf" aria-label="Shuffle">' + I.shuf + '</button><button class="sk" id="np-prev" aria-label="Previous">' + I.prev + '</button>' +
+    '<button class="pp" id="np-pp" aria-label="Play">' + I.play + '</button><button class="sk" id="np-next" aria-label="Next">' + I.next + '</button>' +
+    '<button class="sm" id="np-rep" aria-label="Repeat">' + I.rep + '</button></div>' +
+    '<div id="np-foot"><button id="np-lyr">' + I.lyr + 'Lyrics</button><button id="np-add">' + I.add + 'Add to playlist</button></div>');
+  document.body.appendChild(np);
+
+  function openNp() { np.classList.add('open'); }
+  function closeNp() { np.classList.remove('open'); np.style.transform = ''; }
+  window.__sovrnNp = { open: openNp, close: closeNp, isOpen: function () { return np.classList.contains('open'); } };
+  mp.onclick = function (e) { if (!e.target.closest('button')) openNp(); };
+  g('np-close').onclick = closeNp;
+  g('mp-pp').onclick = g('np-pp').onclick = function () { clickId('pp'); setTimeout(sync, 50); };
+  g('mp-fav').onclick = g('np-fav').onclick = function () { clickId('fav'); setTimeout(sync, 50); };
+  g('np-prev').onclick = function () { clickId('prev'); };
+  g('np-next').onclick = function () { clickId('next'); };
+  g('np-shuf').onclick = function () { clickId('shuf'); setTimeout(sync, 50); };
+  g('np-rep').onclick = function () { clickId('rep'); setTimeout(sync, 50); };
+  g('np-lyr').onclick = function () { closeNp(); clickId('lvb'); };
+  g('np-q').onclick = function () { closeNp(); clickId('art'); };
+  g('np-add').onclick = function (e) {
+    // The desktop menu opens next to its own button, which is hidden here, so place it by this one.
+    var a = g('addpl'); if (!a) return;
+    a.click();
+    var r = g('np-add').getBoundingClientRect();
+    setTimeout(function () {
+      var m = g('addmenu'); if (!m) return;
+      m.style.setProperty('position', 'fixed', 'important'); m.style.setProperty('z-index', '95', 'important');
+      m.style.setProperty('left', 'auto', 'important'); m.style.setProperty('top', 'auto', 'important');
+      m.style.setProperty('right', (innerWidth - r.right) + 'px', 'important');
+      m.style.setProperty('bottom', (innerHeight - r.top + 10) + 'px', 'important');
+      m.style.setProperty('max-width', (innerWidth - 32) + 'px', 'important');
+    }, 0);
+  };
+
+  // swipe the sheet down to close it
+  var sy = null, dy = 0;
+  np.addEventListener('touchstart', function (e) { if (e.target.closest('#np-seek,#np-ctl,#np-foot')) return; sy = e.touches[0].clientY; dy = 0; np.classList.add('drag'); }, { passive: true });
+  np.addEventListener('touchmove', function (e) { if (sy === null) return; dy = Math.max(0, e.touches[0].clientY - sy); np.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+  np.addEventListener('touchend', function () { if (sy === null) return; sy = null; np.classList.remove('drag'); if (dy > 120) closeNp(); else np.style.transform = ''; });
+  // swipe the mini player up to open
+  var my = null;
+  mp.addEventListener('touchstart', function (e) { my = e.touches[0].clientY; }, { passive: true });
+  mp.addEventListener('touchend', function (e) { if (my !== null && my - e.changedTouches[0].clientY > 40) openNp(); my = null; });
+
+  // seek bar
+  var rng = g('np-r'), dragging = false;
+  var fmt2 = function (t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); };
+  function length() { var a = g('au'); var d = a && isFinite(a.duration) && a.duration > 0 ? a.duration : 0; try { if (!d && typeof dur !== 'undefined') d = dur; } catch (e) {} return d || 0; }
+  rng.addEventListener('input', function () { dragging = true; var d = length(); g('np-cur').textContent = fmt2(rng.value / 1000 * d); rng.style.setProperty('--p', rng.value / 10 + '%'); });
+  rng.addEventListener('change', function () { var d = length(); if (d) window.seek(rng.value / 1000 * d); dragging = false; });
+
+  var lastArt = '';
+  function sync() {
+    var x = now(), a = g('au'), has = !!(x && x.url);
+    document.body.classList.toggle('np-none', !has);
+    if (!has) return;
+    var playing = a && !a.paused;
+    [g('mp-pp'), g('np-pp')].forEach(function (b) { var want = playing ? 'pause' : 'play'; if (b.dataset.s !== want) { b.dataset.s = want; b.innerHTML = I[want]; } });
+    np.classList.toggle('paused', !playing);
+    g('mp-t').textContent = g('np-t').textContent = x.title || '';
+    g('mp-a').textContent = g('np-a').textContent = x.artist || '';
+    if (x.thumb !== lastArt) { lastArt = x.thumb || ''; var u = lastArt ? 'url("' + lastArt.replace(/"/g, '%22') + '")' : ''; var yt = /i\.ytimg\.com\/vi\/[^/]+\/(hq|mq|sd)?default/.test(lastArt); [g('mp-art'), np.querySelector('#np-art div')].forEach(function (e) { e.style.backgroundImage = u; e.classList.toggle('yt', yt); }); }
+    var on = function (id) { var e = g(id); return !!(e && e.classList.contains('on')); };
+    g('mp-fav').classList.toggle('on', on('fav')); g('np-fav').classList.toggle('on', on('fav'));
+    g('np-shuf').classList.toggle('on', on('shuf'));
+    g('np-rep').classList.toggle('on', on('rep')); g('np-rep').classList.toggle('one', !!(g('rep') && g('rep').classList.contains('one')));
+    var d = length(), t = a ? a.currentTime : 0, p = d ? Math.min(1, t / d) : 0;
+    mp.querySelector('#mp-prog i').style.width = (p * 100) + '%';
+    if (!dragging) { rng.value = Math.round(p * 1000); rng.style.setProperty('--p', p * 100 + '%'); g('np-cur').textContent = fmt2(t); }
+    g('np-dur').textContent = fmt2(d);
+    // which tab is showing
+    var sov = g('sov'), setOpen = !!(sov && sov.classList.contains('open'));
+    nav.querySelectorAll('button').forEach(function (b) {
+      var id = b.getAttribute('data-for'), t2 = g(id);
+      b.classList.toggle('on', id === 'gear' ? setOpen : (!setOpen && !!(t2 && t2.classList.contains('act'))));
+    });
+  }
+  function syncTabs() { var x = now(); if (!(x && x.url)) { document.body.classList.add('np-none'); var sov = g('sov'), setOpen = !!(sov && sov.classList.contains('open')); nav.querySelectorAll('button').forEach(function (b) { var id = b.getAttribute('data-for'), t2 = g(id); b.classList.toggle('on', id === 'gear' ? setOpen : (!setOpen && !!(t2 && t2.classList.contains('act')))); }); } }
+  if (a) ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange'].forEach(function (ev) { a.addEventListener(ev, sync); });
+  setInterval(function () { sync(); syncTabs(); }, 300);
+  sync(); syncTabs();
+
+  // Back closes the Now playing sheet first.
+  var oldBack = window.__sovrnBack;
+  window.__sovrnBack = function () { if (np.classList.contains('open')) { closeNp(); return true; } return oldBack(); };
 })();

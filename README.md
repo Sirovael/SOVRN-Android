@@ -21,6 +21,7 @@ Needs Android 8.0 or newer.
 ## What works
 
 - Search YouTube, YouTube Music, SoundCloud, Deezer, Apple Music and Audius, or all at once.
+- A phone-style player: mini player above the tab bar, tap or swipe up for full-screen Now playing, swipe down to close.
 - Playback in the background, with controls in the notification and on the lock screen.
 - Synced lyrics, playlists, Liked songs, the queue, mixes, the equalizer and the visualizers.
 - Import Spotify and YouTube playlists.
@@ -28,7 +29,7 @@ Needs Android 8.0 or newer.
 - Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps.
 - The Back button closes pop-ups, then returns to Home.
 
-Not on Android yet: the Recommended tab (it reads your YouTube login from a desktop browser).
+The desktop-only YouTube Recommended tab and the video player are left out of the phone version.
 
 ## How it works
 
