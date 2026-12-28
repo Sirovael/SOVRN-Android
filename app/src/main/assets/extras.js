@@ -8,6 +8,11 @@
   function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
   var ICONS = {
+    down: '<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>',
+    queue: '<path d="M4 6h16M4 12h10M4 18h10M18 12v8M18 12l3 1.500"/>',
+    radio: '<circle cx="12" cy="12" r="2"/><path d="M8 16a5.500 5.500 0 0 1 0-8M16 8a5.500 5.500 0 0 1 0 8M5 19a9.800 9.800 0 0 1 0-14M19 5a9.800 9.800 0 0 1 0 14"/>',
+    phone: '<rect x="6.500" y="3" width="11" height="18" rx="2.500"/><path d="M11 18h2"/>',
+    look: '<path d="M12 3a9 9 0 1 0 0 18c1.100 0 1.600-.9 1.200-1.800-.5-1.100.2-2.200 1.400-2.200H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M7.500 11h.01M10.500 7h.01M15.500 8h.01"/>',
     spark: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16v4M17 18h4"/>',
     back: '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4.5l3 1.8"/>',
     swipe: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18"/>',
@@ -19,13 +24,24 @@
     fix: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     bolt: '<path d="M13 3 5 13.5h6L10.5 21 19 10.5h-6z"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    user: '<circle cx="12" cy="8.500" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/>',
+    flower: '<path d="M12 9a3.500 3.500 0 1 1 3.500-3.500M15 12a3.500 3.500 0 1 1 3.500 3.500M12 15a3.500 3.500 0 1 1-3.500 3.500M9 12a3.500 3.500 0 1 1-3.500-3.500"/><circle cx="12" cy="12" r="2.500"/>',
+    disc: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/>',
+    shape: '<rect x="4" y="4" width="8" height="8" rx="2.500"/><circle cx="16.500" cy="16.500" r="4"/><path d="M4.500 20l3.500-6 3.500 6z"/>',
+    fade: '<path d="M3 18C8 18 9 6 14 6h7M3 6c5 0 6 12 11 12h7"/>',
+    sound: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3"/>',
+    stats: '<path d="M5 20v-7M12 20V5M19 20v-10"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>'
   };
   function icon(n) { return '<svg viewBox="0 0 24 24">' + (ICONS[n] || ICONS.fix) + '</svg>'; }
 
   // ---- small message above the mini player ----
   var ts = el('div', { id: 'ptoast', role: 'status' }), tsT = 0; document.body.appendChild(ts);
-  function toast(m, ms) { ts.textContent = m; ts.classList.add('on'); clearTimeout(tsT); tsT = setTimeout(function () { ts.classList.remove('on'); }, ms || 2600); }
+  function toast(m, ms, act, f) {
+    ts.textContent = m; if (act) { var b = el('button'); b.textContent = act; b.onclick = function () { ts.classList.remove('on'); if (f) f(); }; ts.appendChild(b); }
+    ts.classList.toggle('act', !!act); ts.classList.add('on'); clearTimeout(tsT); tsT = setTimeout(function () { ts.classList.remove('on'); }, ms || 2600);
+  }
+  window.__sovrnToast = toast;
 
   // ---- bottom sheets ----
   var open = [];
@@ -45,15 +61,19 @@
     card.addEventListener('touchend', function () { if (y0 === null) return; y0 = null; card.style.transition = ''; card.style.transform = ''; if (dy > 90 && body.scrollTop <= 0) s.close(); });
     return s;
   }
+  window.__sovrnSheet = sheet;
   var oldBack = window.__sovrnBack;
-  window.__sovrnBack = function () { if (open.length) { open[open.length - 1].close(); return true; } return oldBack(); };
+  window.__sovrnBack = function () {
+    var gate = document.querySelector('.acgate.on'); if (gate) { var l = [].find.call(gate.querySelectorAll('.aclink'), function (b) { return b.textContent === 'Later'; }); if (l) { l.click(); return true; } return false; }
+    if (open.length) { open[open.length - 1].close(); return true; } return oldBack(); };
 
   // ---- What's new (after an update) and the update sheet (before one) ----
   function cmp(a, b) { a = String(a).split('.').map(Number); b = String(b).split('.').map(Number); for (var i = 0; i < 3; i++) { var d = (a[i] || 0) - (b[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; }
   var VER = String(nat('version') || ''), NOTES = window.__sovrnNotes || [];
   if (!/^\d/.test(VER)) VER = NOTES.length ? NOTES[0].v : '0';
   function head(small, big) {
-    var h = el('div', { class: 'wn-head' }, '<span class="wn-mark"></span><small></small><h3></h3>');
+    var h = el('div', { class: 'wn-head' }, '<span class="wn-mark"></span><span class="wn-fl" aria-hidden="true"><i></i><i></i><b></b></span><small></small><h3></h3>');
+    h.querySelector('.wn-fl b').textContent = (/(\d+\.\d+(\.\d+)?)/.exec(small) || [0, VER])[1];
     h.querySelector('small').textContent = small; h.querySelector('h3').textContent = big; return h;
   }
   function item(it, i) {
@@ -86,6 +106,7 @@
   var up = sheet('up'), upRel = null, ipc = null; try { ipc = require('electron').ipcRenderer; } catch (e) {}
   function upBar(t, p) {
     var q = up.body.querySelector('.up-st'); if (!q) return; q.classList.add('on');
+    var fl = up.body.querySelector('.wn-fl'); if (fl) { fl.classList.toggle('work', p > 0 && p < 100); if (p > 0) fl.querySelector('b').textContent = p + '%'; }
     q.querySelector('span').textContent = t; if (p !== undefined) q.querySelector('i').style.transform = 'scaleX(' + p / 100 + ')';
   }
   function update() {
@@ -129,27 +150,18 @@
     e.preventDefault(); e.stopImmediatePropagation(); update();
   }, true);
 
-  // ---- Searching must not touch the song that is playing ----
-  // The desktop puts search results straight into the queue (`list`) while `idx` still points into the old one,
-  // so the player, the heart and Next jumped to a search result. Results are kept apart until one is tapped.
+  // ---- Every search is remembered (the page itself keeps the results apart from the queue) ----
   (function () {
     if (typeof go !== 'function') return; var og = go;
-    window.go = function () {
-      var before = list, had = !!now(), q = g('q').value.trim(); if (q) remember(q);
-      return Promise.resolve(og.apply(this, arguments)).then(function () {
-        if (list === before) return;
-        var res = list; if (had) list = before;
-        [].forEach.call(document.querySelectorAll('#res > .row'), function (r) { r._list = res; });
-      });
-    };
+    window.go = function () { var q = g('q').value.trim(); if (q && window.Studio.S.recent) remember(q); return og.apply(this, arguments); };
     var s = g('s'); if (s) s.onchange = window.go;
-    document.addEventListener('click', function (e) { var r = e.target.closest && e.target.closest('#res > .row'); if (r && r._list) list = r._list; }, true);
   })();
 
   // ---- Recent searches, and a button that empties the search box ----
   var rs = el('div', { id: 'rsr' }), q = g('q'), qx = el('button', { id: 'qclr', 'aria-label': 'Clear' }, icon('x'));
   document.body.appendChild(rs); if (q) q.insertAdjacentElement('afterend', qx);
   function remember(t) { var L = read('sovrnRecent', []).filter(function (x) { return x.toLowerCase() !== t.toLowerCase(); }); L.unshift(t); store('sovrnRecent', L.slice(0, 12)); }
+  window.Studio.on(function (s2, ks) { if (ks && ks.has('recent') && !s2.recent) { store('sovrnRecent', []); fillRecent(); } });
   function search(t) { q.value = t; q.blur(); window.go(); searchUi(); }
   function fillRecent() {
     var L = read('sovrnRecent', []); rs.innerHTML = '';
@@ -233,6 +245,7 @@
     if (e.target !== au) return;
     // the desktop page's own retry seeks inside the broken stream, which does nothing on Android
     e.stopImmediatePropagation(); var x = now(), t = lastT; if (!x || !au.getAttribute('src')) return;
+    if (!online && window.SovrnDl) { var dn = window.SovrnDl.next(); if (dn >= 0) { toast('No internet. Playing your next downloaded song', 3200); setTimeout(function () { if (now() === x) window.play(dn); }, 300); return; } }
     if (!online) { wait = { u: x.url, t: t }; toast('No internet. The song carries on when you are back online', 4000); return; }
     if (tried !== x.url) { tried = x.url; setTimeout(function () { if (now() === x) reload(x, t); }, 600); return; }
     tried = '';
@@ -246,7 +259,7 @@
   var sl = { at: 0, end: false }, slp = sheet('slp'), slb = g('np-sleep'), fade = null;
   function slTxt() { if (sl.end) return 'End'; if (!sl.at) return ''; var m = Math.ceil((sl.at - Date.now()) / 60000); return m > 0 ? m + 'm' : ''; }
   function slUi() { slb.classList.toggle('on', !!(sl.at || sl.end)); slb.querySelector('span').textContent = slTxt(); }
-  function slSet(m) { if (fade !== null) { au.volume = fade; fade = null; } sl.end = m === 'end'; sl.at = +m > 0 ? Date.now() + m * 60000 : 0; slUi(); toast(sl.end ? 'Stops at the end of this song' : sl.at ? 'Stops in ' + m + ' minutes' : 'Sleep timer off'); }
+  function slSet(m) { if (fade !== null) { au.volume = fade; fade = null; } sl.end = m === 'end'; sl.at = +m > 0 ? Date.now() + m * 60000 : 0; window.Studio.stopAfter = sl.end; slUi(); toast(sl.end ? 'Stops at the end of this song' : sl.at ? 'Stops in ' + m + ' minutes' : 'Sleep timer off'); }
   function slOpen() {
     slp.body.innerHTML = '<h3 class="xs-t">Sleep timer</h3><div class="xs-grid"></div>';
     [[0, 'Off'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1.5 hours'], ['end', 'End of song']].forEach(function (o) {
@@ -261,7 +274,7 @@
     if (left < 12000 && left > 0 && !au.paused) { if (fade === null) fade = au.volume; au.volume = Math.max(0, fade * left / 12000); }
     if (left <= 0) { sl.at = 0; au.pause(); if (fade !== null) { au.volume = fade; fade = null; } slUi(); }
   }, 1000);
-  document.addEventListener('ended', function (e) { if (e.target === au && sl.end) { sl.end = false; slUi(); e.stopImmediatePropagation(); U.sync(); } }, true);
+  document.addEventListener('ended', function (e) { if (e.target === au && sl.end) { sl.end = window.Studio.stopAfter = false; slUi(); e.stopImmediatePropagation(); U.sync(); } }, true);
 
   // ---- Share ----
   g('np-share').onclick = function () {
@@ -329,7 +342,16 @@
     function add(id, label, btns) { var r = el('div', { class: 'sr x-sr', id: id }, '<span></span><div class="x-bs"></div>'); r.firstChild.textContent = label; btns.forEach(function (b) { var e = el('button', { class: 'x-b' }); e.textContent = b[0]; e.onclick = b[1]; r.lastChild.appendChild(e); }); return r; }
     var u = g('updbtn').closest('.sr'), a = add('x-new', "What's new", [['Show', function () { whatsNew(); }]]), b = add('x-lib', 'Library backup', [['Save', backup], ['Load', pickBackup]]);
     u.insertAdjacentElement('afterend', a); a.insertAdjacentElement('afterend', b);
+    var more = [add('x-stat', 'Your stats', [['Open', stats]])], S2 = window.Studio;
+    if (N && N.downloads) more.push(add('x-dl', 'Downloads', [['Open', function () { S2.show(false); window.SovrnDl.open(); U.sync(); }]]), add('x-kept', 'Songs kept from playing', [['Clear', function () { nat('forget'); toast('Cleared. Your downloads are still here'); }]]));
+    if (N && N.copies) more.push(add('x-cp', 'Daily copies of your library', [['Open', function () { S2.copies(); }]]));
+    more.push(add('x-his', 'Listening history', [['Clear', function () { S2.clearHistory(); }]]));
+    more.reverse().forEach(function (r) { b.insertAdjacentElement('afterend', r); });
   }
+  // Your stats (desk/stats.js) hangs on a side button of the desktop, which the phone does not show
+  function stats() { var s = g('statbtn'); if (!s) return; if (window.Studio.isOpen()) window.Studio.show(false); s.click(); U.sync(); }
+  function statsBtn() { var a = document.querySelector('.pl2-acts'); if (!a || a.querySelector('.x-st') || a.querySelector('[data-r]')) return; var b = el('button', { class: 'pl2-b x-st' }); b.textContent = 'Stats'; b.onclick = stats; a.appendChild(b); }
+  if (g('res')) new MutationObserver(statsBtn).observe(g('res'), { childList: true, subtree: true });
   setInterval(rows, 1500); rows();
 
   // ---- App shortcuts (long-press the icon) ----

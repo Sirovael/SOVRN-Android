@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var pickCb: ValueCallback<Array<Uri>>? = null
     private val PICK = 7
     private val SAVE = 8
+    private val FILES = 9
     private var saveText: String? = null
     private var startPage = ""
     private var netCb: ConnectivityManager.NetworkCallback? = null
@@ -121,7 +122,30 @@ class MainActivity : Activity() {
         try { getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(cb); netCb = cb } catch (_: Exception) {}
     }
 
-    private fun net(on: Boolean) = runOnUiThread { web.setNetworkAvailable(on); web.evaluateJavascript("window.__sovrnNet&&window.__sovrnNet($on)", null) }
+    private fun sendFiles() = Thread {
+        val r = try { Local.list().toString() } catch (_: Exception) { "null" }
+        js("window.__sovrnFiles&&window.__sovrnFiles($r)")
+    }.start()
+
+    override fun onRequestPermissionsResult(req: Int, names: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(req, names, r)
+        if (req == FILES) { if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) sendFiles() else js("window.__sovrnFiles&&window.__sovrnFiles(null)") }
+    }
+
+    /** Opens what SOVRN keeps on the phone. Nothing here waits for the internet. */
+    private fun openStore() {
+        val c = applicationContext
+        Songs.start(java.io.File(c.cacheDir, "songs"), java.io.File(c.noBackupFilesDir, "downloads"))
+        Kept.start(java.io.File(c.noBackupFilesDir, "lyrics"), java.io.File(c.noBackupFilesDir, "copies"))
+        Local.start(c)
+        Resolver.start(java.io.File(c.cacheDir, "links.json"))
+        Downloads.changed = { js("window.__sovrnDl&&window.__sovrnDl()") }
+        Thread { Downloads.start(c); Songs.trim() }.start()
+        // YouTube's player code is needed for the first song: get it while the page is still being drawn
+        Thread { try { Resolver.warmUp() } catch (_: Throwable) {} }.apply { priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private fun net(on: Boolean) = runOnUiThread { web.setNetworkAvailable(on); web.evaluateJavascript("window.__sovrnNet&&window.__sovrnNet($on)", null) }.also { if (on) Thread { Downloads.go() }.start() }
 
     inner class Bridge {
         /** True when this version was installed over an older one (false on a first install). */
@@ -154,13 +178,79 @@ class MainActivity : Activity() {
 
         /** Library backup: asks where to save the file, then writes it. */
         @JavascriptInterface
-        fun saveFile(name: String, text: String) {
-            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name)
+        fun saveFile(name: String, text: String) = saveAs(name, text, "application/json")
+
+        @JavascriptInterface
+        fun saveAs(name: String, text: String, type: String) {
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name)
             runOnUiThread {
                 saveText = text
                 @Suppress("DEPRECATION")
                 try { startActivityForResult(i, SAVE) } catch (_: Exception) { saveText = null; js("window.__sovrnSavedFile&&window.__sovrnSavedFile(false)") }
             }
+        }
+
+        /** Accounts: runs one command (see Account.kt) and hands the answer to window.__acct as text. */
+        @JavascriptInterface
+        fun acct(id: Int, what: String, args: String) {
+            Account.of(this@MainActivity).command(what, args) { r -> js("window.__acct&&window.__acct($id," + JSONObject.quote(r) + ")") }
+        }
+
+        /** Keeps the library that is on the phone before another person's account is loaded. */
+        @JavascriptInterface
+        fun backupPerson(text: String): Boolean = Account.of(this@MainActivity).keepOld(text)
+
+        /** Is there such a library? */
+        @JavascriptInterface
+        fun hasOld(): Boolean = Account.of(this@MainActivity).newestOld() != null
+
+        // ---------- downloads (Downloads.kt) ----------
+        @JavascriptInterface fun downloads(): String = Downloads.state()
+        @JavascriptInterface fun download(songs: String): Int = Downloads.add(songs)
+        @JavascriptInterface fun undownload(urls: String) = Downloads.remove(urls)
+        @JavascriptInterface fun downloadStop() = Downloads.cancel()
+        @JavascriptInterface fun downloadRetry() = Downloads.retry()
+        @JavascriptInterface fun downloadWifi(on: Boolean) = Downloads.onlyWifi(on)
+
+        /** The song that comes next: its start is loaded now. */
+        @JavascriptInterface fun ahead(url: String) = Resolver.ahead(url)
+
+        /** Saved links and the songs that were kept because they were played (not the downloads). */
+        @JavascriptInterface fun links(): Int = Resolver.known()
+        @JavascriptInterface fun forget() { Resolver.forgetAll(); Thread { Songs.trim(0); Downloads.changed?.invoke() }.start() }
+
+        // ---------- one copy of the library a day ----------
+        @JavascriptInterface fun copyDaily(text: String) = Kept.daily(text)
+        @JavascriptInterface fun copies(): String = org.json.JSONArray(Kept.names()).toString()
+        @JavascriptInterface fun copyRead(name: String): String = Kept.read(name)
+
+        /** The user's own background picture (JPEG as Base64); empty text removes it. */
+        @JavascriptInterface
+        fun backdrop(b64: String): Boolean = try {
+            val f = java.io.File(filesDir, "backdrop.jpg")
+            if (b64.isEmpty()) f.delete() else f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+            true
+        } catch (_: Exception) { false }
+
+        /** Music files on the phone: the answer goes to window.__sovrnFiles as a list, or null when Android was told not to allow it. */
+        @JavascriptInterface
+        fun files() {
+            val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+            if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) sendFiles() else runOnUiThread { requestPermissions(arrayOf(p), FILES) }
+        }
+
+        /** Saves it as a file that "Library backup, Load" can read. */
+        @JavascriptInterface
+        fun saveOld() { Account.of(this@MainActivity).newestOld()?.let { saveFile(it.first, it.second) } }
+
+        /** The colours Android made from the wallpaper (Android 12 and newer), or "null". */
+        @JavascriptInterface
+        fun palette(): String {
+            if (Build.VERSION.SDK_INT < 31) return "null"
+            fun c(id: Int) = String.format("#%06x", getColor(id) and 0xffffff)
+            return JSONObject().put("a", c(android.R.color.system_accent1_200)).put("b", c(android.R.color.system_accent2_200)).put("c", c(android.R.color.system_accent3_200))
+                .put("n1", c(android.R.color.system_neutral1_100)).put("v2", c(android.R.color.system_neutral2_200)).put("v4", c(android.R.color.system_neutral2_400))
+                .put("n8", c(android.R.color.system_neutral1_800)).put("n9", c(android.R.color.system_neutral1_900)).toString()
         }
 
         /** Where the song is, for the progress bar on the lock screen. */
@@ -199,7 +289,8 @@ class MainActivity : Activity() {
                 var status = 0
                 var out = ByteArray(0)
                 var type = ""
-                try {
+                Kept.get(method, url)?.let { status = 200; out = it; type = "application/json" }
+                if (status == 0) try {
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.requestMethod = method
                     c.connectTimeout = 10000
@@ -214,7 +305,8 @@ class MainActivity : Activity() {
                     status = c.responseCode
                     type = c.contentType ?: ""
                     val s = if (status >= 400) c.errorStream else c.inputStream
-                    out = s?.readBytes() ?: ByteArray(0)
+                    out = s?.use { it.readBytes() } ?: ByteArray(0)
+                    if (status == 200) Kept.put(method, url, out)
                 } catch (e: Exception) { status = 0 }
                 val b64 = Base64.encodeToString(out, Base64.NO_WRAP)
                 val t = JSONObject.quote(type)
@@ -260,6 +352,7 @@ class MainActivity : Activity() {
         getSystemService(android.app.NotificationManager::class.java).cancel(UpdatedReceiver.NOTE)
         takeShortcut(intent)
 
+        openStore()
         makeWeb()
         if (fresh) web.clearCache(true)
         if (b != null && !fresh) web.restoreState(b) else web.loadUrl(PAGE)
@@ -372,6 +465,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        Downloads.changed = null
         netCb?.let { try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }
         stopService(Intent(this, PlaybackService::class.java))
         web.destroy()

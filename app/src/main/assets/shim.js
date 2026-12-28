@@ -5,6 +5,20 @@
   var N = window.Native || null;
   window.process = { platform: 'android', env: {}, versions: {} };
 
+  // The design in use is known before anything is drawn (studio.js keeps it up to date later).
+  try { if (JSON.parse(localStorage.getItem('sovrnStudio') || '{}').skin !== 'classic') document.documentElement.classList.add('serp'); } catch (e) {}
+
+  // Colours Android made from the wallpaper (Android 12 and newer), in the form desk/serp.js reads the desktop's colours.
+  function mix(a, b, k) { var h = function (c, i) { return parseInt(c.substr(1 + i * 2, 2), 16); }, o = '#'; for (var i = 0; i < 3; i++) o += ('0' + Math.round(h(a, i) + (h(b, i) - h(a, i)) * k).toString(16)).slice(-2); return o; }
+  window.__sovrnColours = function () {
+    var c = null; try { c = JSON.parse(N && N.palette ? N.palette() : 'null'); } catch (e) {}
+    window.__sovrnPal = c && c.a ? { primary: c.a, secondary: c.b, tertiary: c.c, onSurface: c.n1, onSurfaceVariant: c.v2, outline: c.v4,
+      surface: c.n9, surfaceContainerLowest: mix(c.n9, '#000000', .35), surfaceContainer: mix(c.n9, c.n8, .3), surfaceContainerHigh: mix(c.n9, c.n8, .7), surfaceContainerHighest: mix(c.n9, c.n8, 1.15) } : null;
+    if (window.__sovrnOwnPal) window.__sovrnPal = window.__sovrnOwnPal; // a colour set picked in Settings, Look
+    return window.__sovrnPal;
+  };
+  window.__sovrnColours();
+
   // The page has some 25 quick timers that only refresh what is on screen. A page that plays music is not
   // slowed down by the browser when the screen is off, so skip them while SOVRN cannot be seen (saves battery).
   var si = window.setInterval.bind(window);
@@ -100,18 +114,18 @@
     var urls = await Promise.all(raw.map(function (r) { return ytm(r.artist + ' ' + r.title, 1).then(function (x) { return (x[0] || {}).url || ''; }).catch(function () { return ''; }); }));
     return raw.map(function (r, i) { return Object.assign({}, r, { url: urls[i], source: source }); }).filter(function (r) { return r.url; });
   }
-  async function searchOne(query, source) {
+  async function searchOne(query, source, most) { // Deezer and Apple Music need one more search per song, so `most` keeps them short
     var q = encodeURIComponent(query);
     if (source === 'YouTube') return youtube(query);
     if (source === 'YouTube Music') return ytm(query);
     if (source === 'SoundCloud') return (await of(LOCAL + '/sc?q=' + q)).json();
     if (source === 'Deezer') {
       var d = (await getJson('https://api.deezer.com/search?q=' + q + '&limit=15')).data || [];
-      return resolved(d.map(function (x) { return { title: x.title, artist: x.artist.name, thumb: x.album.cover_medium || '', album: x.album.title || '', albumId: x.album.id || 0, duration: x.duration || 0 }; }), source);
+      return resolved(d.slice(0, most || 15).map(function (x) { return { title: x.title, artist: x.artist.name, thumb: x.album.cover_medium || '', album: x.album.title || '', albumId: x.album.id || 0, duration: x.duration || 0 }; }), source);
     }
     if (source === 'Apple Music') {
       var a = (await getJson('https://itunes.apple.com/search?term=' + q + '&entity=song&limit=15')).results || [];
-      return resolved(a.map(function (x) { return { title: x.trackName || '', artist: x.artistName || '', thumb: (x.artworkUrl100 || '').replace('100x100', '300x300'), album: x.collectionName || '', albumId: x.collectionId || 0, year: (x.releaseDate || '').slice(0, 4), duration: Math.round((x.trackTimeMillis || 0) / 1000) }; }), source);
+      return resolved(a.slice(0, most || 15).map(function (x) { return { title: x.trackName || '', artist: x.artistName || '', thumb: (x.artworkUrl100 || '').replace('100x100', '300x300'), album: x.collectionName || '', albumId: x.collectionId || 0, year: (x.releaseDate || '').slice(0, 4), duration: Math.round((x.trackTimeMillis || 0) / 1000) }; }), source);
     }
     if (source === 'Audius') {
       var u = (await getJson('https://api.audius.co/v1/tracks/search?query=' + q + '&app_name=sovrn')).data || [];
@@ -120,17 +134,37 @@
     }
     return [];
   }
+  // All sources at once. The slow ones get two more seconds after the first answer, then the list is shown without them.
   async function search(query, source) {
     if (source !== 'All') return searchOne(query, source);
-    var lists = await Promise.all(SOURCES.slice(1).map(function (n) { return searchOne(query, n).catch(function () { return []; }); }));
+    var names = SOURCES.slice(1), lists = names.map(function () { return []; }), left = names.length, t = 0;
+    await new Promise(function (done) {
+      names.forEach(function (n, i) {
+        searchOne(query, n, 8).catch(function () { return []; }).then(function (r) { lists[i] = r || []; left--; if (!left) { clearTimeout(t); done(); } else if (!t && lists[i].length) t = setTimeout(done, 2000); });
+      });
+    });
     var out = [], seen = new Set();
     for (var k = 0; k < 15; k++) for (var l of lists) if (k < l.length) {
       var key = (l[k].title + '|' + l[k].artist).toLowerCase();
       if (!seen.has(key)) { seen.add(key); out.push(l[k]); }
     }
+    out.part = left > 0;
     return out;
   }
   var scache = new Map();
+
+  // ---- accounts: the login and all calls to the account server stay on the Kotlin side (Account.kt) ----
+  var aw = {}, an = 1;
+  window.__acct = function (id, text) { var f = aw[id]; delete aw[id]; if (f) f(text); };
+  function acct(what, args) {
+    if (!N || !N.acct) return Promise.resolve(what === 'state' ? { v: { on: false, email: '', uid: '', ok: false } } : { err: 'OFFLINE' });
+    if (what === 'push') { var p = {}; Object.keys(args[0]).forEach(function (k) { p[k] = JSON.stringify(args[0][k]); }); args = [p]; } // as text, so both apps get the same fingerprint for the same data
+    return new Promise(function (ok) { var id = an++; aw[id] = ok; N.acct(id, what, JSON.stringify(args)); }).then(function (t) {
+      var r = JSON.parse(t); if (what === 'pull' && r.v && r.v.data) Object.keys(r.v.data).forEach(function (k) { r.v.data[k] = JSON.parse(r.v.data[k]); });
+      if (what === 'base' && typeof r.v === 'string') try { r.v = JSON.parse(r.v); } catch (e) { r.v = null; }
+      return r;
+    });
+  }
   function warm(urls) { (urls || []).slice(0, 10).forEach(function (u) { if (u) of(LOCAL + '/i?u=' + encodeURIComponent(u)).catch(function () {}); }); }
 
   // ---- lyrics (port of desktop main.js) ----
@@ -231,20 +265,23 @@
     send: function () {}, removeAllListeners: function (ch) { delete listeners[ch]; },
     invoke: function (ch, a, b) {
       var P = function (v) { return Promise.resolve(v); };
+      if (/^acct-/.test(ch)) return acct(ch.slice(5), [].slice.call(arguments, 1));
       switch (ch) {
         case 'search': {
           var k = b + '|' + a, c = scache.get(k);
           if (c && Date.now() - c.at < 6e5) return P(c.r);
-          return search(a, b).catch(function () { return []; }).then(function (r) { if (r && r.length) { scache.set(k, { at: Date.now(), r: r }); warm(r.map(function (x) { return x.url; })); } return r; });
+          return search(a, b).catch(function () { return []; }).then(function (r) { if (r && r.length) { if (!r.part) scache.set(k, { at: Date.now(), r: r }); warm(r.slice(0, 5).map(function (x) { return x.url; })); } return r; });
         }
         case 'lyrics': return lyrics(a || {}).catch(function () { return null; });
         case 'radio': return radio(a).catch(function () { return []; });
         case 'artist-img': return artistImg(a).catch(function () { return ''; });
         case 'import-pl': return importPl(a);
         case 'warm': warm(Array.isArray(a) ? a : [a]); return P(1);
-        case 'cache-stats': return P({ n: 0 });
-        case 'cache-clear': return P(1);
+        case 'cache-stats': return P({ n: N && N.links ? N.links() : 0 });
+        case 'cache-clear': if (N && N.forget) N.forget(); return P(1);
         case 'theme': return P(null);
+        case 'backup-person': return P(!!(N && N.backupPerson && N.backupPerson(String(a))));
+        case 'win-reload': setTimeout(function () { location.reload(); }, 0); return P(1);
         case 'yt-rec': return P({ ok: false, error: 'YouTube recommendations need a desktop browser login, so they are not available on Android yet.' });
         case 'upd-check': return getJson('https://api.github.com/repos/' + REPO + '/releases/latest', { Accept: 'application/vnd.github+json' })
           .then(function (j) {
@@ -269,9 +306,12 @@
   var mods = {
     electron: { ipcRenderer: ipc, shell: { openExternal: function (u) { if (N && /^https?:/.test(u)) N.open(String(u)); } } },
     './search.js': { search: search, SOURCES: SOURCES },
-    fs: { readFileSync: nofs, writeFileSync: nofs, existsSync: function () { return false; }, watch: nofs, statSync: nofs },
+    get './desk/core.js'() { return window.SovrnCore; }, get './desk/shapes.js'() { return window.SovrnShapes; },
+    // the design's style sheets are linked in the page here, so the shared code gets an empty text for them
+    fs: { readFileSync: function (p) { if (/desk\/(serp|shapes)\.css$/.test(p)) return ''; return nofs(); }, writeFileSync: nofs, existsSync: function () { return false; }, watch: nofs, statSync: nofs },
     os: { homedir: function () { return '/'; }, platform: function () { return 'android'; } },
     path: { join: function () { return [].slice.call(arguments).join('/'); }, dirname: function (p) { return String(p).replace(/\/[^/]*$/, ''); }, basename: function (p) { return String(p).replace(/.*\//, ''); } }
   };
+  window.__dirname = '';
   window.require = function (n) { if (mods[n]) return mods[n]; throw new Error('module ' + n + ' not available'); };
 })();

@@ -19,8 +19,8 @@ android {
         applicationId = "dev.sirovael.sovrn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.5.0"
+        versionCode = 10
+        versionName = "1.6.0"
     }
     signingConfigs {
         create("release") {
@@ -34,6 +34,7 @@ android {
         }
     }
     buildTypes {
+        debug { applicationIdSuffix = ".debug" } // test builds install next to the real app
         release {
             isMinifyEnabled = false
             signingConfig = if (secret("storeFile", "SOVRN_KEYSTORE") != null) signingConfigs.getByName("release")

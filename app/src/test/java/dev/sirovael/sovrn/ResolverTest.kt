@@ -37,4 +37,30 @@ class ResolverTest {
         assertNotNull(r)
         fetchable(r!!.url)
     }
+
+    /** SoundCloud gives playlists: joined, they must be one whole file that can be read from any place. */
+    @Test fun soundcloudPlaylistAsOneFile() {
+        val u = org.json.JSONArray(SC.search("daft punk get lucky")).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("url") } }
+        val r = u.firstNotNullOf { x -> try { Resolver.resolve(x)?.takeIf { it.joined != null } } catch (_: Exception) { null } }
+        val j = r.joined!!
+        assertTrue("${j.seconds} is not ${r.duration}", Math.abs(j.seconds - r.duration) < 3)
+        val all = j.open(0, j.size - 1).use { it.readBytes() }
+        assertTrue("${all.size} is not ${j.size}", all.size.toLong() == j.size)
+        val from = j.size / 2 - 777
+        val part = j.open(from, from + 99_999).use { it.readBytes() }
+        assertTrue(part.contentEquals(all.copyOfRange(from.toInt(), from.toInt() + 100_000)))
+        java.io.File("build/joined-sample").writeBytes(all)
+    }
+
+    /** WebView skips to the start of a part once more; nothing may get lost by that. */
+    @Test fun partsAreNotSkippedTwice() {
+        val b = ByteArray(100) { it.toByte() }
+        val s = Resolver.Placed(b.inputStream(), 5000)
+        var left = 5000L; while (left > 0) left -= s.skip(left)
+        assertTrue(s.readBytes().contentEquals(b))
+        val plain = Resolver.Placed(b.inputStream(), 5000)
+        assertTrue(plain.readBytes().contentEquals(b))
+        val whole = Resolver.Placed(b.inputStream(), 0); whole.skip(10)
+        assertTrue(whole.read() == 10)
+    }
 }

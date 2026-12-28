@@ -98,7 +98,9 @@ class PlaybackService : Service() {
         if (!u.startsWith("http")) return
         Thread {
             try {
-                val b = URL(u).openStream().use { BitmapFactory.decodeStream(it) }
+                // a music file or a downloaded song has its picture on the phone
+                val own = if (u.startsWith("http://127.0.0.1:47822/art?id=")) Local.art(u.substringAfter("id=")) else Covers.file(u)?.readBytes()
+                val b = if (own != null) BitmapFactory.decodeByteArray(own, 0, own.size) else URL(u).openStream().use { BitmapFactory.decodeStream(it) }
                 if (u == thumb) { art = b; update() }
             } catch (_: Exception) {}
         }.start()
