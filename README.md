@@ -1,14 +1,12 @@
 # SOVRN for Android
 
-SOVRN, the free music player, on your phone. No ads, no subscriptions, no tracking.
+<img src="docs/banner.svg" width="100%" alt="SOVRN on your phone. Free, no ads, no tracking.">
 
-This is the Android version of [SOVRN](https://github.com/Sirovael/SOVRN). It runs the same interface as the desktop app, laid out for a phone.
+<a href="https://github.com/Sirovael/SOVRN-Android/releases/latest"><img src="docs/download.svg" width="100%" alt="Download the APK"></a>
 
-<p>
-  <img src="docs/home.png" width="240" alt="Home">
-  <img src="docs/now-playing.png" width="240" alt="Now playing">
-  <img src="docs/settings.png" width="240" alt="Settings">
-</p>
+This is the Android version of [SOVRN](https://github.com/Sirovael/SOVRN), the free music player. It runs the same interface as the desktop app, laid out for a phone.
+
+<img src="docs/search.svg" width="33.3%" alt="Search in six music sources"><img src="docs/library.svg" width="33.3%" alt="Playlists, downloads and music files"><img src="docs/look.svg" width="33.3%" alt="Settings for the look, with colour themes">
 
 ## Install
 
@@ -20,33 +18,56 @@ Needs Android 8.0 or newer.
 
 ## What works
 
-- One account for phone and PC: log in with your email and your playlists, likes and history are the same on both.
+<details open>
+<summary><b>Finding and playing</b></summary>
+
 - Search YouTube, YouTube Music, SoundCloud, Deezer, Apple Music and Audius, or all at once.
-- Downloads: single songs or whole playlists, kept inside the app and playable without internet. Only over Wi-Fi unless you allow mobile data.
-- Music files that are already on the phone, from Library, Music files.
 - A queue you can reorder by touch, Play next, radio from any song, and similar songs when the queue ends.
-- Playlist tools: find, sort, remove doubles, copy, pin to Home, export as `.m3u8`.
 - A phone-style player: mini player above the tab bar, tap or swipe up for full-screen Now playing, swipe down to close.
-- The heart opens Save to: pick Liked songs and any playlists for the song, or make a new playlist.
-- Equalizer button in Now playing.
 - Playback in the background, with controls in the notification and on the lock screen.
 - Synced lyrics, playlists, Liked songs, the queue, mixes, the equalizer and the visualizers.
-- Import Spotify and YouTube playlists.
-- The cover is a turning disc on Home and in Now playing, inside a ring that moves with the music.
-- In Classic: moving light in the colours of the cover, a glass mini player, particles that follow the beat and the animated SOVRN logo.
-- Two designs: Serpantinum, the look of the PC app in the colours of your wallpaper (Android 12 and newer), and Classic, the look before 1.6.0.
-- Settings, then Look: colour themes, backgrounds, motion, corners, panels, tab shapes, loading animations, the wave of the seek bar and more.
-- Settings, then Sound: crossfade between songs, fades, volume boost, even loudness, night mode and reverb.
-- Your stats: what you played most, by day, month and year.
 - Swipe the cover or the mini player to change song. Double-tap a side of the cover to jump 10 seconds.
 - Sleep timer and Share in Now playing.
 - Recent searches on the Search tab.
 - Opens with the song, the place in it and the queue you had last time.
 - Songs that fail to load are tried again with a fresh link, and playback carries on when the internet comes back.
+
+</details>
+
+<details>
+<summary><b>Your library</b></summary>
+
+- One account for phone and PC: log in with your email and your playlists, likes and history are the same on both.
+- Downloads: single songs or whole playlists, kept inside the app and playable without internet. Only over Wi-Fi unless you allow mobile data.
+- Music files that are already on the phone, from Library, Music files.
+- Playlist tools: find, sort, remove doubles, copy, pin to Home, export as `.m3u8`.
+- The heart opens Save to: pick Liked songs and any playlists for the song, or make a new playlist.
+- Import Spotify and YouTube playlists.
+- Your stats: what you played most, by day, month and year.
 - A copy of your library every day, the last ten are kept.
 - Library backup in Settings: save Liked songs and playlists to a file, and load them on another phone.
+
+</details>
+
+<details>
+<summary><b>Look and sound</b></summary>
+
+- Two designs: Serpantinum, the look of the PC app in the colours of your wallpaper (Android 12 and newer), and Classic, the look before 1.6.0.
+- The cover is a turning disc on Home and in Now playing, inside a ring that moves with the music.
+- In Classic: moving light in the colours of the cover, a glass mini player, particles that follow the beat and the animated SOVRN logo.
+- Settings, then Look: colour themes, backgrounds, motion, corners, panels, tab shapes, loading animations, the wave of the seek bar and more.
+- Settings, then Sound: crossfade between songs, fades, volume boost, even loudness, night mode and reverb.
+- Equalizer button in Now playing.
+
+</details>
+
+<details>
+<summary><b>The app itself</b></summary>
+
 - Updates install from inside the app: Settings, then Update. The first time, Android asks you to let SOVRN install apps. After an update, SOVRN shows what is new.
 - The Back button closes pop-ups, then returns to Home.
+
+</details>
 
 The desktop-only YouTube Recommended tab and the video player are left out of the phone version.
 
